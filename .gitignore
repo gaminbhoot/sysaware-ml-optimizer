@@ -54,8 +54,8 @@ npm-debug.log*
 # Local Model Storage
 models/
 
-# Frontend artifacts (handled in root for safety)
-frontend/node_modules/
+# Node modules
+node_modules/
 frontend/dist/
 
 # Live-Bench Integration

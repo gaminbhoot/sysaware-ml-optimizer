@@ -86,9 +86,12 @@ class InferenceResponse(BaseModel):
 ENV = os.getenv("ENV") or os.getenv("SYSAWARE_ENV") or "production"
 IS_PRODUCTION = ENV.lower() == "production"
 
+SYSAWARE_DISABLE_AUTH = os.getenv("SYSAWARE_DISABLE_AUTH", "false").lower() == "true"
 SYSAWARE_API_KEY = os.getenv("SYSAWARE_API_KEY")
 if not SYSAWARE_API_KEY:
-    if IS_PRODUCTION:
+    if SYSAWARE_DISABLE_AUTH:
+        SYSAWARE_API_KEY = None
+    elif IS_PRODUCTION:
         raise RuntimeError("PRODUCTION SECURITY ERROR: SYSAWARE_API_KEY is not set in environment.")
     else:
         import secrets
@@ -102,7 +105,7 @@ if not SYSAWARE_API_KEY:
 
 @app.middleware("http")
 async def verify_auth(request: Request, call_next):
-    if request.url.path == "/health":
+    if request.url.path == "/health" or SYSAWARE_DISABLE_AUTH:
         return await call_next(request)
     provided_key = request.headers.get("X-API-Key")
     if not provided_key:

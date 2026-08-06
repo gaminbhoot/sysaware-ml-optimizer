@@ -36,10 +36,15 @@ IS_TEST = ENV.lower() == "test"
 # Host Bind Config
 SYSAWARE_BIND = os.getenv("SYSAWARE_BIND", "127.0.0.1")
 
+# Disable Authentication Config
+SYSAWARE_DISABLE_AUTH = os.getenv("SYSAWARE_DISABLE_AUTH", "false").lower() == "true"
+
 # API Authentication Key
 SYSAWARE_API_KEY = os.getenv("SYSAWARE_API_KEY")
 if not SYSAWARE_API_KEY:
-    if IS_DEV:
+    if SYSAWARE_DISABLE_AUTH:
+        SYSAWARE_API_KEY = None
+    elif IS_DEV:
         SYSAWARE_API_KEY = "sysaware_" + secrets.token_hex(16)
         is_loopback = SYSAWARE_BIND.strip().lower() in ["127.0.0.1", "localhost", "::1"]
         if is_loopback:
@@ -59,7 +64,9 @@ if not SYSAWARE_API_KEY:
 # Admin Key
 SYSAWARE_ADMIN_KEY = os.getenv("SYSAWARE_ADMIN_KEY")
 if not SYSAWARE_ADMIN_KEY:
-    if SYSAWARE_API_KEY:
+    if SYSAWARE_DISABLE_AUTH:
+        SYSAWARE_ADMIN_KEY = None
+    elif SYSAWARE_API_KEY:
         SYSAWARE_ADMIN_KEY = SYSAWARE_API_KEY
     else:
         if IS_DEV:

@@ -1,0 +1,15 @@
+{
+  "name": "sysaware-ml-optimizer",
+  "version": "1.0.0",
+  "description": "SysAware ML Optimizer Root Orchestrator",
+  "private": true,
+  "scripts": {
+    "start:backend": "PYTHONPATH=. venv/bin/python backend/sysaware/server.py",
+    "start:frontend": "npm run --prefix frontend dev",
+    "dev": "concurrently -n \"backend,frontend\" -c \"blue,green\" \"npm run start:backend\" \"npm run start:frontend\"",
+    "all": "npm run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

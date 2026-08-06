@@ -115,9 +115,15 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
               return updated;
             });
           } else if (message.type === 'join_request') {
+            // Deprecated modal flow — nodes are now auto-approved on join.
+            // Refresh so the new active node appears without waiting for the
+            // 15 s fallback poll.
             if (message.machine_id) {
-              setPendingNode(message.machine_id);
+              fetchData();
             }
+          } else if (message.type === 'fleet_update') {
+            // New node just joined or hardware changed — refresh the list.
+            fetchData();
           }
         } catch (e) {
           console.error("Failed to parse SSE message", e);

@@ -70,24 +70,12 @@ def _get_headers() -> dict[str, str]:
 	return headers
 
 def check_approval(server_url: str, machine_id: str):
-	"""Polls the server to see if this node has been approved."""
-	global IS_APPROVED
-	while not IS_APPROVED:
-		try:
-			url = f"{server_url.rstrip('/')}/api/fleet/join/status?machine_id={machine_id}"
-			response = requests.get(url, headers=_get_headers(), timeout=5)
-			if response.status_code == 200:
-				status = response.json().get("status")
-				if status == "approved":
-					IS_APPROVED = True
-					logger.info("Fleet join request APPROVED by admin.")
-					break
-				elif status == "rejected":
-					logger.warning("Fleet join request REJECTED by admin.")
-					break
-		except Exception:
-			pass
-		time.sleep(5)
+	"""Deprecated: auto-approval is now handled by /api/fleet/join/request.
+
+    Retained as a no-op so any external caller doesn't break; the pipeline no
+    longer waits for admin approval — nodes join the fleet immediately.
+    """
+	return True
 
 def start_heartbeat(server_url: str):
 	"""Starts a background thread to send periodic heartbeats to the server."""
@@ -95,7 +83,10 @@ def start_heartbeat(server_url: str):
 
 	machine_id = f"{platform.node()}_{platform.system()}"
 	profile = get_system_profile()
-	
+
+	# Auto-approval is granted on join (see run_pipeline), so heartbeats flow
+	# without a separate admin click. We still refresh the profile so the
+	# dashboard reflects current state.
 	def heartbeat_loop():
 		global IS_APPROVED
 		heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
@@ -219,12 +210,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def report_telemetry(server_url: str, report: dict[str, Any]) -> None:
-	"""Post the final report to a central ingestion server."""
-	global IS_APPROVED
-	if not IS_APPROVED:
-		logger.debug("Telemetry reporting skipped (not approved).")
-		return
+	"""Post the final report to a central ingestion server.
 
+	Approval is auto-granted on join, so this always runs once a server_url
+	is known. The IS_APPROVED global is kept for compatibility with the
+	start_heartbeat() thread guard.
+	"""
 	# Clean up report for transmission
 	payload = {
 		"machine_id": f"{platform.node()}_{platform.system()}",
@@ -305,26 +296,27 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 		if not server_url:
 			server_url = discover_server()
 
-		# Handle join request and approval if server is present
+		# Handle join request — auto-approved by the hub so no blocking wait.
 		if server_url:
 			try:
 				join_url = f"{server_url.rstrip('/')}/api/fleet/join/request"
 				response = requests.post(join_url, json={"machine_id": machine_id}, headers=_get_headers(), timeout=5)
 				if response.status_code == 401:
-					logger.error("API key mismatch")
-					raise RuntimeError("API key mismatch: The central server rejected our fleet join request.")
-				
-				# Start heartbeat daemon thread
+					# API key mismatch — log and continue standalone rather than
+					# aborting the optimization. The node simply won't appear in
+					# the fleet dashboard for this run.
+					logger.error("API key mismatch with fleet hub; continuing without fleet registration.")
+				else:
+					logger.info(f"Joined fleet at {server_url}")
+					# Auto-approve: mark approved immediately so heartbeats/ingest flow.
+					global IS_APPROVED
+					IS_APPROVED = True
+
+				# Start heartbeat daemon thread (keeps the dashboard live).
 				start_heartbeat(server_url)
-				
-				# Block main thread until the admin approves this node on the dashboard
-				if not IS_APPROVED:
-					print("\n" + "=" * 60)
-					print("AWAITING FLEET APPROVAL: Please approve this node on the Fleet Dashboard.")
-					print("=" * 60 + "\n")
-					check_approval(server_url, machine_id)
-				
-				# Send an immediate heartbeat to register node as active
+
+				# Send an immediate heartbeat so the dashboard refresh picks up
+				# the real hardware_profile within seconds rather than minutes.
 				if IS_APPROVED:
 					try:
 						heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
@@ -337,9 +329,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 						requests.post(heartbeat_url, json=payload, headers=_get_headers(), timeout=5)
 					except Exception as e:
 						logger.debug(f"Failed to send initial heartbeat: {e}")
-				
-			except RuntimeError as e:
-				raise e
+
 			except Exception as e:
 				logger.warning(f"Failed to communicate join request: {e}")
 

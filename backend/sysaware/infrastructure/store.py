@@ -140,6 +140,25 @@ def create_join_request(machine_id):
         """, (machine_id, now))
         conn.commit()
 
+def mark_node_active(machine_id):
+    """Make a node show up in /api/fleet/active immediately on join.
+
+    Heartbeats carry the real hardware_profile and will overwrite the empty
+    placeholder within seconds; we only set last_seen + status so the node is
+    visible to the dashboard without waiting for the first heartbeat.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        now = datetime.now(timezone.utc).isoformat()
+        cursor.execute("""
+            INSERT INTO fleet_nodes (machine_id, hardware_profile, status, last_seen)
+            VALUES (?, '{}', 'active', ?)
+            ON CONFLICT(machine_id) DO UPDATE SET
+                last_seen = excluded.last_seen,
+                status = excluded.status
+        """, (machine_id, now))
+        conn.commit()
+
 def set_node_approval(machine_id, approved: bool):
     with get_db() as conn:
         cursor = conn.cursor()

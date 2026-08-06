@@ -106,10 +106,29 @@ describe('FleetView Robustness', () => {
     expect(screen.getByText('No active nodes detected. Ensure your CLI or Server is running.')).toBeInTheDocument();
   });
 
-  it('renders join request modal when SSE message received', async () => {
-    (fetch as any).mockResolvedValue({
+  it('refreshes active nodes when a join request SSE message is received', async () => {
+    const joinedNode = {
+      machine_id: 'new_node_id',
+      hardware_profile: { cpu: 'Apple M3', ram_gb: 24 },
+      status: 'active',
+      last_seen: new Date().toISOString()
+    };
+
+    (fetch as any).mockResolvedValueOnce({
       ok: true,
       json: async () => ({ status: 'success', history: [], nodes: [] })
+    });
+    (fetch as any).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ status: 'success', history: [], nodes: [] })
+    });
+    (fetch as any).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ status: 'success', history: [] })
+    });
+    (fetch as any).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ status: 'success', nodes: [joinedNode] })
     });
 
     renderWithProviders(<FleetView />);
@@ -124,8 +143,11 @@ describe('FleetView Robustness', () => {
       });
     });
 
-    expect(screen.getByText('Join Request')).toBeInTheDocument();
-    expect(screen.getByText('new_node_id')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('new')).toBeInTheDocument();
+      expect(screen.getByText('Apple M3')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Join Request')).not.toBeInTheDocument();
   });
 
   it('renders charts tab and switches correctly', async () => {

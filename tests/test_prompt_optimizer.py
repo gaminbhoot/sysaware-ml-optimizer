@@ -189,6 +189,7 @@ def test_optimize_prompt_result_shape(prompt: str, intent: str) -> None:
     [
         "for this project audience, return json and do not add extra text",
         "context for product docs, must use bullet list and max 6 points",
+        
         "because this is for executives, provide table format and avoid jargon",
     ],
 )

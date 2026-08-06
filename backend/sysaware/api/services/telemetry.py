@@ -42,13 +42,18 @@ async def delete_node(machine_id: str) -> dict:
     return {"status": "success"}
 
 async def request_join(machine_id: str) -> dict:
-    """Submit join request for a fleet node."""
-    await anyio.to_thread.run_sync(store.create_join_request, machine_id)
+    """Submit join request for a fleet node.
+
+    Auto-approved: nodes appear in the Fleet Dashboard immediately on join.
+    Heartbeats (which carry the real hardware_profile) follow within seconds
+    and update the row via store.update_heartbeat.
+    """
+    await anyio.to_thread.run_sync(store.mark_node_active, machine_id)
     await broker.publish({
-        "type": "join_request",
+        "type": "fleet_update",
         "machine_id": machine_id
     })
-    return {"status": "pending"}
+    return {"status": "approved"}
 
 async def get_join_status(machine_id: str) -> dict:
     """Retrieve node registration status."""

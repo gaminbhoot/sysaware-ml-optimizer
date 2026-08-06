@@ -171,7 +171,8 @@ async def security_middleware(request: Request, call_next):
         sysaware_bind = getattr(config, "SYSAWARE_BIND", "127.0.0.1")
         is_loopback = sysaware_bind.strip().lower() in ["127.0.0.1", "localhost", "::1"]
         is_dev = getattr(config, "IS_DEV", True)
-        dev_no_auth = is_dev and is_loopback
+        disable_auth = getattr(config, "SYSAWARE_DISABLE_AUTH", False)
+        dev_no_auth = disable_auth or (is_dev and is_loopback)
 
         if not is_authenticated and not dev_no_auth:
             sysaware_api_key = getattr(config, "SYSAWARE_API_KEY", None)

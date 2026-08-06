@@ -4,7 +4,6 @@ import { History, LayoutGrid, List, Trash2, Activity, Filter, RefreshCcw, BarCha
 import { cn } from '../lib/utils';
 import { useNotification } from '../context/NotificationContext';
 import { FleetChart } from '../components/FleetChart';
-import { Card } from '../components/ui/Card';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 
 import { useFleetStream } from '../hooks/useFleetStream';
@@ -41,13 +40,11 @@ export const FleetView = () => {
   const {
     activeNodes,
     history,
-    pendingNode,
     isConnected,
     isRefreshing,
     fetchData,
     deleteNode,
-    clearHistory,
-    respondToJoinRequest
+    clearHistory
   } = useFleetStream({ addNotification });
 
   const getScopedHistory = useCallback(() => {
@@ -112,67 +109,8 @@ export const FleetView = () => {
     });
   }, [clearHistory, addNotification]);
 
-  const handleJoinResponse = useCallback(async (id: string, approve: boolean) => {
-    try {
-      await respondToJoinRequest(id, approve);
-      addNotification({
-        type: approve ? 'success' : 'info',
-        message: approve ? `Node ${id} approved.` : `Join request for ${id} declined.`
-      });
-    } catch (e) {
-      addNotification({
-        type: 'error',
-        title: 'Action Failed',
-        message: `Could not ${approve ? 'approve' : 'decline'} node ${id}.`
-      });
-    }
-  }, [respondToJoinRequest, addNotification]);
-
   return (
     <div className="min-h-screen bg-background pt-10 pb-24 px-6 md:pt-14 md:pb-12 md:px-12 relative">
-      <AnimatePresence>
-        {pendingNode && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-          >
-            <Card className="max-w-md w-full border-transparent shadow-[0_0_50px_rgba(16,185,129,0.1)]">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-12 h-12 rounded-2xl bg-emerald/10 flex items-center justify-center shrink-0">
-                  <Activity className="text-emerald" size={24} />
-                </div>
-                <div>
-                  <h3 className="text-lg md:text-xl text-white font-bold">Join Request</h3>
-                  <p className="text-muted text-sm">A new node wants to connect.</p>
-                </div>
-              </div>
-
-              <div className="bg-white/5 rounded-xl p-4 mb-8">
-                <p className="text-luxury-mono text-[10px] opacity-20 mb-1">Machine ID</p>
-                <p className="text-white font-mono break-all text-xs md:text-base">{pendingNode}</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <button 
-                  onClick={() => handleJoinResponse(pendingNode, false)}
-                  className="px-4 py-3 rounded-xl bg-white/5 text-silver/60 hover:bg-white/10 transition-all font-medium text-sm md:text-base"
-                >
-                  Decline
-                </button>
-                <button 
-                  onClick={() => handleJoinResponse(pendingNode, true)}
-                  className="px-4 py-3 rounded-xl bg-emerald text-white hover:bg-emerald-600 transition-all font-bold shadow-[0_0_20px_rgba(16,185,129,0.3)] text-sm md:text-base"
-                >
-                  Accept Node
-                </button>
-              </div>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end mb-12 lg:mb-16 gap-8">
         <div>
           <h1 className="text-4xl md:text-5xl font-light tracking-tighter mb-2">
