@@ -185,21 +185,36 @@ def test_security_weights_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     assert calls[-1] == "weights_only:False"
 
 
-def test_run_pipeline_handles_api_key_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_run_pipeline_continues_on_api_key_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nodes with mismatched API keys should NOT abort the run — they just
+    skip fleet registration and continue standalone.
+    """
     monkeypatch.setattr(main, "set_global_seed", lambda seed: None)
     monkeypatch.setattr(main, "get_system_profile", lambda: {"cpu_cores": 8, "ram_gb": 16.0, "ram_available_gb": 12.0, "gpu_available": False, "gpu_backend": "cpu", "gpu_name": "None", "gpu_vram_gb": 0.0, "dgpu_name": "None", "dgpu_vram_gb": 0.0, "igpu_name": "None", "igpu_vram_gb": 0.0, "npu_available": False, "npu_name": "None", "os": "Windows 11"})
     monkeypatch.setattr(main, "load_model_from_path", lambda path, unsafe_load=False: {"model": path})
-    
+    monkeypatch.setattr(main, "analyze_model", lambda model: {"model_name": "DummyModel", "num_params": 100, "trainable_params": 100, "size_mb": 0.38})
+    monkeypatch.setattr(main, "estimate_performance", lambda model, profile: {"latency_range_ms": (10.0, 12.0), "memory_mb": 100.0, "confidence": "high", "method": "static"})
+    monkeypatch.setattr(main, "get_strategy", lambda profile, goal, model_analysis=None: {"optimization": "int8", "device": "cpu", "rationale": "cpu fallback", "recommendation": "Use INT8."})
+    monkeypatch.setattr(main, "get_cached_strategy", lambda *args: None)
+
+    def mock_autotune_gen_continue(*args, **kwargs):
+        goal = args[2] if len(args) > 2 else kwargs.get('goal', 'balanced')
+        yield {"status": "complete", "best_config": {"name": "int8", "mode": "int8", "metadata": {}, "goal": goal, "score": 1.0, "evaluated_candidates": 3}, "best_result": {"latency_range_ms": (8.0, 9.0), "memory_mb": 50.0, "confidence": "high", "method": "int8"}}
+        return ({"name": "int8", "mode": "int8", "metadata": {}, "goal": goal, "score": 1.0, "evaluated_candidates": 3}, {"model": "optimized"}, {"latency_range_ms": (8.0, 9.0), "memory_mb": 50.0, "confidence": "high", "method": "int8"})
+
+    import sysaware.core.autotuner as core_autotuner
+    monkeypatch.setattr(core_autotuner, "autotune_generator", mock_autotune_gen_continue)
+
     # Mock requests.post to return a response with 401 status code
     class MockResponse:
         def __init__(self, status_code):
             self.status_code = status_code
         def json(self):
             return {"detail": "Unauthorized"}
-            
+
     import requests
     monkeypatch.setattr(requests, "post", lambda *args, **kwargs: MockResponse(401))
-    
+
     args = main.parse_args([
         "--model-path",
         "model.pt",
@@ -208,7 +223,8 @@ def test_run_pipeline_handles_api_key_mismatch(monkeypatch: pytest.MonkeyPatch) 
         "--server",
         "http://some-server:8000"
     ])
-    
-    with pytest.raises(RuntimeError, match="API key mismatch"):
-        main.run_pipeline(args)
+
+    # Should NOT raise — pipeline continues despite API-key mismatch.
+    report = main.run_pipeline(args)
+    assert report["goal"] == "balanced"
 
