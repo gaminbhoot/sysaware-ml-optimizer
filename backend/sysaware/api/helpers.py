@@ -97,6 +97,23 @@ def chat_worker(port, host, messages, model_id):
 async def run_generator_in_process(timeout_seconds, func_name, args):
     import multiprocessing
     import anyio
+
+    # Chat streaming is lightweight HTTP proxy — avoid multiprocessing spawn overhead
+    # and the __main__ re-import issue in tests. Run directly in-process with timeout.
+    if func_name == "chat_worker":
+        import time as _time
+        start_time = _time.time()
+        try:
+            gen = chat_worker(*args)
+            for item in gen:
+                if _time.time() - start_time > timeout_seconds:
+                    yield {"status": "error", "detail": "Job execution timed out", "error": "Job execution timed out"}
+                    return
+                yield item
+            return
+        except Exception as e:
+            yield {"status": "error", "detail": str(e), "error": str(e)}
+            return
     
     ctx = multiprocessing.get_context("spawn")
     queue = ctx.Queue()

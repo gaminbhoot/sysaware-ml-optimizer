@@ -130,7 +130,15 @@ export const Prompts = () => {
       setAvailableModels(models || []);
       if (models && models.length > 0 && !selectedModel) {
         const active = models.find((m: any) => m.model_id === modelAnalysis?.model_id);
-        setSelectedModel(active ? active.model_id : models[0].model_id);
+        if (active) {
+          setSelectedModel(active.model_id);
+        } else {
+          // Prefer smallest compatible chat model (avoid 12B by default, prefer 0.5B)
+          const chatModels = models.filter((m: any) => m.model_name && !m.model_name.toLowerCase().includes('embed'));
+          const sorted = [...chatModels].sort((a: any, b: any) => (a.num_params || a.size_mb || 0) - (b.num_params || b.size_mb || 0));
+          const smallest = sorted[0] || models[0];
+          setSelectedModel(smallest.model_id);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch models:", err);

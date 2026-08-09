@@ -148,10 +148,49 @@ class LMStudioClient:
                 "content": "You are SysAware Assistant, a hardware-aware AI. Provide concise, accurate technical advice."
             })
             
-        if not model_id:
-            analysis = self.sync_loaded_model()
-            if analysis:
-                model_id = analysis.get('model_id') or analysis.get('model_name')
+        if not model_id or model_id == "default":
+            # Prefer smallest compatible model when no explicit selection
+            try:
+                all_models = self._get_models_from_api()
+                if all_models:
+                    # Filter out embedding models
+                    chat_models = [m for m in all_models if m.get('type') != 'embedding' and 'embed' not in str(m.get('key','')).lower()]
+                    if chat_models:
+                        # Prefer already loaded, otherwise smallest
+                        loaded = [m for m in chat_models if m.get('loaded') or str(m.get('state','')).lower()=='loaded' or len(m.get('loaded_instances',[]))>0]
+                        pool = loaded if loaded else chat_models
+                        # Sort by size_bytes then params_string
+                        def size_key(m):
+                            sb = m.get('size_bytes', 0)
+                            if sb:
+                                return sb
+                            ps = m.get('params_string','')
+                            try:
+                                import re
+                                val = float(re.findall(r"[\d\.]+", ps)[0]) if ps else 999
+                                if 'B' in ps.upper():
+                                    return val*1_000_000_000
+                                if 'M' in ps.upper():
+                                    return val*1_000_000
+                                return val
+                            except:
+                                return 999_000_000_000
+                        pool_sorted = sorted(pool, key=size_key)
+                        chosen = pool_sorted[0]
+                        model_id = chosen.get('key') or chosen.get('id')
+                        print(f"LM Studio Client: Auto-selected smallest model {model_id}")
+                    else:
+                        analysis = self.sync_loaded_model()
+                        if analysis:
+                            model_id = analysis.get('model_id') or analysis.get('model_name')
+                else:
+                    analysis = self.sync_loaded_model()
+                    if analysis:
+                        model_id = analysis.get('model_id') or analysis.get('model_name')
+            except:
+                analysis = self.sync_loaded_model()
+                if analysis:
+                    model_id = analysis.get('model_id') or analysis.get('model_name')
         
         url = f"{self.base_url}/v1/chat/completions"
         payload = {
@@ -162,11 +201,18 @@ class LMStudioClient:
         }
         
         try:
-            response = requests.post(url, json=payload, stream=True, timeout=(30, 60))
+            print(f"LM Studio Client: Chat stream start host={self.host}:{self.port} model={model_id}")
+            response = requests.post(url, json=payload, stream=True, timeout=(15, 60))
             if response.status_code != 200:
-                yield {"error": f"LM Studio error {response.status_code}"}
+                try:
+                    err_body = response.text[:500]
+                except:
+                    err_body = ""
+                yield {"error": f"LM Studio error {response.status_code}: {err_body}"}
                 return
 
+            first_chunk = False
+            in_reasoning = False
             for line in response.iter_lines():
                 if line:
                     decoded = line.decode('utf-8')
@@ -176,9 +222,45 @@ class LMStudioClient:
                         try:
                             data = json.loads(data_str)
                             if 'choices' in data and len(data['choices']) > 0:
-                                content = data['choices'][0]['delta'].get('content', '')
-                                if content: yield {"content": content}
-                        except: continue
+                                delta = data['choices'][0].get('delta', {})
+                                content = delta.get('content', '')
+                                reasoning = delta.get('reasoning_content', '') or delta.get('reasoning', '') or delta.get('thinking', '')
+                                if reasoning:
+                                    if not in_reasoning:
+                                        in_reasoning = True
+                                        if not first_chunk:
+                                            first_chunk = True
+                                            print(f"LM Studio Client: First reasoning chunk len={len(reasoning)}")
+                                        # Start thinking block
+                                        yield {"content": f"<think>{reasoning}"}
+                                    else:
+                                        yield {"content": reasoning}
+                                    if content:
+                                        # Reasoning ended, content starts in same chunk
+                                        if in_reasoning:
+                                            in_reasoning = False
+                                            yield {"content": f"</think>{content}"}
+                                        else:
+                                            yield {"content": content}
+                                else:
+                                    if content:
+                                        if in_reasoning:
+                                            # Close thinking before content
+                                            in_reasoning = False
+                                            yield {"content": f"</think>{content}"}
+                                            if not first_chunk:
+                                                first_chunk = True
+                                        else:
+                                            if not first_chunk:
+                                                first_chunk = True
+                                                print(f"LM Studio Client: First content chunk {content[:50]!r}")
+                                            yield {"content": content}
+                        except:
+                            continue
+            # Ensure thinking closed if still open
+            if in_reasoning:
+                yield {"content": "</think>"}
+            print(f"LM Studio Client: Chat stream completed")
         except Exception as e:
             yield {"error": str(e)}
 

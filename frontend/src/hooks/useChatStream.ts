@@ -85,6 +85,11 @@ export function useChatStream({
         lmStudioHost || '127.0.0.1',
         lmStudioPort || 1234,
         (data) => {
+          // Handle reasoning separately (wrapped as <think> by backend, but keep fallback)
+          if (data.reasoning) {
+            fullContent += `<think>${data.reasoning}`;
+            // leave thinking open until content closes it; update immediately
+          }
           if (data.content) {
             fullContent += data.content;
 
@@ -114,6 +119,20 @@ export function useChatStream({
             }));
           } else if (data.error) {
             addNotification({ type: 'error', title: 'Model Error', message: data.error });
+            assistantMsg = {
+              role: 'assistant',
+              content: `⚠️ ${data.error}`,
+              thinking: '',
+              isThinking: false
+            };
+            setConversations(prev => prev.map(c => {
+              if (c.id === currentChatId) {
+                const msgs = [...c.messages];
+                msgs[msgs.length - 1] = assistantMsg;
+                return { ...c, messages: msgs };
+              }
+              return c;
+            }));
           }
         },
         controller.signal
@@ -123,6 +142,18 @@ export function useChatStream({
         console.log('Stream aborted');
       } else {
         addNotification({ type: 'error', title: 'Connection Failed', message: e.message });
+        // Show error in chat if no content received
+        if (!fullContent) {
+          const errMsg: Message = { role: 'assistant', content: `⚠️ Connection failed: ${e.message}`, thinking: '', isThinking: false };
+          setConversations(prev => prev.map(c => {
+            if (c.id === currentChatId) {
+              const msgs = [...c.messages];
+              msgs[msgs.length - 1] = errMsg;
+              return { ...c, messages: msgs };
+            }
+            return c;
+          }));
+        }
       }
     } finally {
       setIsTyping(false);
