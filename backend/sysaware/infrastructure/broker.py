@@ -1,5 +1,8 @@
 import asyncio
 import json
+import logging
+
+logger = logging.getLogger("sysaware.broker")
 
 class EventBroker:
     def __init__(self, max_queue_size: int = 100, max_concurrent_streams: int = 20):
@@ -14,8 +17,6 @@ class EventBroker:
             while True:
                 try:
                     msg = await asyncio.wait_for(queue.get(), timeout=25.0)
-                    if msg is None:
-                        break
                     yield msg
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
@@ -28,14 +29,15 @@ class EventBroker:
             try:
                 queue.put_nowait(msg)
             except asyncio.QueueFull:
-                # Slow client: discard oldest item to ensure we can enqueue the None disconnect sentinel
+                # Newest state is more valuable — drop oldest and keep latest
                 try:
                     queue.get_nowait()
                 except asyncio.QueueEmpty:
                     pass
                 try:
-                    queue.put_nowait(None)
+                    queue.put_nowait(msg)
                 except asyncio.QueueFull:
+                    logger.warning("Broker: slow client queue still full after dropping oldest — evicting listener")
                     self.listeners.discard(queue)
 
 broker = EventBroker()

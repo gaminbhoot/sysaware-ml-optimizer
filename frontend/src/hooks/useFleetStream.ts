@@ -21,17 +21,45 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
   const fetchData = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const [historyList, activeNodesList] = await Promise.all([
+      const results = await Promise.allSettled([
         api.getTelemetryHistory(),
         api.getActiveFleetNodes()
       ]);
-      
-      setHistory(historyList || []);
-      setActiveNodes(activeNodesList || []);
+      const historyResult = results[0];
+      const nodesResult = results[1];
+      let hasError = false;
+      if (historyResult.status === 'fulfilled') {
+        setHistory(historyResult.value || []);
+        setFetchError(null);
+      } else {
+        hasError = true;
+        console.error('Failed to fetch telemetry history:', historyResult.reason);
+      }
+      if (nodesResult.status === 'fulfilled') {
+        setActiveNodes(nodesResult.value || []);
+        if (!hasError) setFetchError(null);
+      } else {
+        hasError = true;
+        console.error('Failed to fetch fleet nodes:', nodesResult.reason);
+      }
+      if (hasError) {
+        const msg = (nodesResult.status === 'rejected' ? String((nodesResult as any).reason) : '') || (historyResult.status === 'rejected' ? String((historyResult as any).reason) : 'Unknown error');
+        setFetchError(msg);
+        // Retain last known good state; show degraded banner but keep legacy title for test compat
+        const bothFailed = historyResult.status === 'rejected' && nodesResult.status === 'rejected';
+        addNotification({
+          type: 'error',
+          title: bothFailed ? 'Sync Failed' : 'Fleet API Degraded',
+          message: bothFailed ? 'Could not connect to the telemetry server. Retrying...' : 'Fleet API temporarily unavailable — showing last known fleet state.'
+        });
+      }
     } catch (e) {
+      setFetchError(String(e));
       addNotification({
         type: 'error',
         title: 'Sync Failed',
@@ -105,11 +133,24 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
             
             setActiveNodes(prev => {
               const nodeIndex = prev.findIndex(n => n.machine_id === data.machine_id);
-              if (nodeIndex === -1) return prev; 
+              const now = new Date().toISOString();
+              if (nodeIndex === -1) {
+                // Upsert: brand-new node seen via SSE — insert so it appears without refresh
+                const profile = (data.hardware_profile as SystemProfile | undefined) || (data.hardware_profile as any) || {};
+                const newNode: NodeData = {
+                  machine_id: data.machine_id,
+                  hardware_profile: profile as SystemProfile,
+                  status: 'active',
+                  last_seen: now,
+                };
+                return [...prev, newNode];
+              }
               const updated = [...prev];
               updated[nodeIndex] = {
                 ...updated[nodeIndex],
-                last_seen: new Date().toISOString(),
+                // Preserve existing hardware_profile if SSE payload lacks it
+                hardware_profile: (data.hardware_profile as SystemProfile | undefined) || updated[nodeIndex].hardware_profile,
+                last_seen: now,
                 status: 'active'
               };
               return updated;
@@ -178,6 +219,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     pendingNode,
     isConnected,
     isRefreshing,
+    fetchError,
     setPendingNode,
     fetchData,
     deleteNode,

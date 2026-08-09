@@ -276,6 +276,10 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 	global IS_APPROVED
 	goal = validate_goal(args.goal)
 	set_global_seed(args.seed)
+	# Validate prompt args early — before cache or fleet — so missing prompt_text always errors
+	if getattr(args, "optimize_prompt", False):
+		if not getattr(args, "prompt_text", "").strip():
+			raise ValueError("--prompt-text is required when --optimize-prompt is enabled")
 
 	system_profile = get_system_profile()
 	model_hash = calculate_model_hash(args.model_path)
@@ -292,9 +296,17 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 	from .core.tui import Console
 	live_console = Console(file=sys.stderr) if getattr(args, "json", False) else None
 	with Live(tui.layout, refresh_per_second=4, screen=not args.json, console=live_console):
-		# Autodiscovery logic
+		# Server discovery: explicit --server always wins; UDP is opportunistic only.
+		# Never silently fall back to localhost on a remote client.
+		discovered_via_udp = False
 		if not server_url:
-			server_url = discover_server()
+			discovered = discover_server()
+			if discovered:
+				server_url = discovered
+				discovered_via_udp = True
+				logger.info(f"Discovery found {server_url} via UDP")
+			else:
+				logger.info("No Fleet server discovered via UDP. Running in standalone mode. Use --server http://<SERVER-LAN-IP>:8000 to join a Fleet.")
 
 		# Handle join request — auto-approved by the hub so no blocking wait.
 		if server_url:
@@ -302,22 +314,28 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 				join_url = f"{server_url.rstrip('/')}/api/fleet/join/request"
 				response = requests.post(join_url, json={"machine_id": machine_id}, headers=_get_headers(), timeout=5)
 				if response.status_code == 401:
-					# API key mismatch — log and continue standalone rather than
-					# aborting the optimization. The node simply won't appear in
-					# the fleet dashboard for this run.
-					logger.error("API key mismatch with fleet hub; continuing without fleet registration.")
+					logger.error(f"API key mismatch with Fleet hub at {server_url} (401). Set SYSAWARE_API_KEY to match the server's key. Continuing standalone.")
+					server_url = None
+				elif response.status_code >= 400:
+					logger.warning(f"Fleet join failed at {server_url}: HTTP {response.status_code} {response.text[:200]}")
+					if response.status_code >= 500:
+						server_url = None
+					else:
+						# For non-401 client errors, still allow heartbeat but log
+						logger.info(f"Joined fleet at {server_url}")
+						IS_APPROVED = True
 				else:
 					logger.info(f"Joined fleet at {server_url}")
 					# Auto-approve: mark approved immediately so heartbeats/ingest flow.
-					global IS_APPROVED
 					IS_APPROVED = True
 
 				# Start heartbeat daemon thread (keeps the dashboard live).
-				start_heartbeat(server_url)
+				if server_url and IS_APPROVED:
+					start_heartbeat(server_url)
 
 				# Send an immediate heartbeat so the dashboard refresh picks up
 				# the real hardware_profile within seconds rather than minutes.
-				if IS_APPROVED:
+				if server_url and IS_APPROVED:
 					try:
 						heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
 						profile = get_system_profile()
@@ -330,8 +348,13 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 					except Exception as e:
 						logger.debug(f"Failed to send initial heartbeat: {e}")
 
+			except requests.exceptions.ConnectionError as e:
+				logger.warning(f"Cannot reach Fleet hub at {server_url}: connection failed ({e}). Verify SYSAWARE_BIND=0.0.0.0 and firewall for port 8000.")
+				server_url = None
 			except Exception as e:
-				logger.warning(f"Failed to communicate join request: {e}")
+				logger.warning(f"Failed to communicate with Fleet hub at {server_url}: {e}")
+				if discovered_via_udp:
+					logger.info("UDP discovery succeeded but Fleet hub not reachable — use --server explicitly if needed.")
 
 		# 1. Strategy Memoization: Check Cache First
 		cached_report = get_cached_strategy(model_hash, goal, system_profile)

@@ -84,12 +84,57 @@ npm install
 npm run dev
 ```
 
-### 3. Running Fleet Telemetry (LAN Demo)
-To expose the central server on your Local Area Network (LAN) so other machines running the CLI can discover and join the fleet, run the server with `SYSAWARE_BIND=0.0.0.0` and configure a persistent static API/Admin key:
+### 3. Running Fleet Telemetry (LAN)
+
+SysAware Fleet works over your Local Area Network (LAN). The CLI discovers the server via UDP `:8001` when possible, but UDP broadcast is not reliable on all networks (VPN, AP isolation, firewall). The **reliable path is explicit `--server`**.
+
+#### Server (hub) — run once on the machine that will host the dashboard
 
 ```bash
+# Expose on LAN and use a persistent key (same key on all clients)
 SYSAWARE_BIND=0.0.0.0 SYSAWARE_API_KEY=dev_key SYSAWARE_ADMIN_KEY=dev_key python backend/sysaware/server.py
+# Logs: DB ready: path=.../data/telemetry.db  and  Discovery beacon: 192.168.1.10 -> 192.168.1.255:8001
 ```
+
+* `data/telemetry.db` is the single authoritative Fleet database (migrated from `backend/data/telemetry.db` if present).
+* Diagnostics: `GET http://<SERVER-LAN-IP>:8000/api/health/db` → `{db_path, tables, fleet_count}`.
+* Liveness: nodes stay active for `SYSAWARE_FLEET_LIVENESS_MIN` minutes (default `5`, heartbeat every `30s`).
+
+#### Client — run on each LAN machine
+
+```bash
+# Reliable (recommended) — explicit server URL, no discovery dependency
+sysaware --server http://<SERVER-LAN-IP>:8000 --model <model> --goal latency
+
+# Opportunistic — UDP discovery (8s timeout), falls back to standalone if no server found
+sysaware --model <model> --goal latency
+# Logs: Discovery found http://192.168.1.10:8000 via UDP  vs  No Fleet server discovered via UDP
+```
+
+If discovery finds a server but `401 API key mismatch` is logged, set `SYSAWARE_API_KEY` on the client to match the server.
+
+#### Browser — open the Fleet dashboard
+
+* **LAN:** `http://<SERVER-LAN-IP>:8000/fleet` — FastAPI serves the built frontend (`frontend/dist`) on the same origin as the API. This is the supported LAN URL.
+* **Local dev:** `http://localhost:5173` (Vite, `host 0.0.0.0`, `proxy /api → localhost:8000`). Do not open a Vite URL from a different machine — the Vite proxy points to its own `localhost:8000` and will not reach the hub.
+
+#### CORS
+
+Default dev (`SYSAWARE_DISABLE_AUTH=true`) allows `*` via `CORS_ALLOW_ORIGIN_REGEX` so LAN browsers work without config. For restricted deployments set:
+
+```bash
+SYSAWARE_CORS_ORIGINS=http://192.168.1.10:8000,http://192.168.1.10:5173,http://localhost:5173
+```
+
+#### Troubleshooting LAN
+
+* `GET /api/fleet/active` returns `500 no such table` → delete `data/telemetry.db` (0 B) or restart server to trigger migration from `backend/data/telemetry.db`.
+* `Discovery: Could not bind to UDP 8001` → firewall/VPN blocks broadcast — use `--server` explicitly.
+* `Fleet API Degraded` banner in UI → backend `500`, last known fleet retained (check `GET /api/health/db`).
+
+#### Firewall
+
+Allow `TCP 8000` and `UDP 8001` on the server host.
 
 
 ### 4. Training the Estimator (Optional)

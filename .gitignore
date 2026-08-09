@@ -61,6 +61,9 @@ frontend/dist/
 # Live-Bench Integration
 live-bench/
 *.db
+*.db-shm
+*.db-wal
+*.db-journal
 *.sqlite
 *.sqlite3
 
@@ -80,4 +83,3 @@ frontend/test-results/
 
 # Documentation and restructuring planning
 docs/
-

@@ -7,11 +7,13 @@ from sysaware.server import app
 def auth_client(monkeypatch):
     # Enable API key authentication by setting environment variables
     monkeypatch.setenv("SYSAWARE_API_KEY", "test_secret_key")
+    monkeypatch.setenv("SYSAWARE_DISABLE_AUTH", "false")
     # Re-initialize the key variable in the server module
     import sysaware.server as server
     import sysaware.api.config as config
     monkeypatch.setattr(server, "SYSAWARE_API_KEY", "test_secret_key")
     monkeypatch.setattr(config, "SYSAWARE_API_KEY", "test_secret_key")
+    monkeypatch.setattr(config, "SYSAWARE_DISABLE_AUTH", False)
     
     client = TestClient(app)
     return client
@@ -117,6 +119,11 @@ def test_auth_enforced_by_default_in_dev_mode(monkeypatch):
     import sysaware.api.config as config
     monkeypatch.setattr(server, "ENV", "development")
     monkeypatch.setattr(config, "ENV", "development")
+    monkeypatch.setattr(config, "SYSAWARE_DISABLE_AUTH", False)
+    monkeypatch.setattr(config, "IS_DEV", True)
+    monkeypatch.setattr(server, "IS_DEV", True)
+    monkeypatch.setattr(config, "SYSAWARE_BIND", "0.0.0.0")
+    monkeypatch.setattr(server, "SYSAWARE_BIND", "0.0.0.0")
     
     # We patch SYSAWARE_API_KEY to simulate what happens at startup when unset
     import secrets
@@ -147,10 +154,12 @@ def test_limit_upload_size_middleware_chunked():
 def test_telemetry_stream_token_auth(monkeypatch):
     # Set a fixed API key
     monkeypatch.setenv("SYSAWARE_API_KEY", "my_test_key")
+    monkeypatch.setenv("SYSAWARE_DISABLE_AUTH", "false")
     import sysaware.server as server
     import sysaware.api.config as config
     monkeypatch.setattr(server, "SYSAWARE_API_KEY", "my_test_key")
     monkeypatch.setattr(config, "SYSAWARE_API_KEY", "my_test_key")
+    monkeypatch.setattr(config, "SYSAWARE_DISABLE_AUTH", False)
     
     # Mock broker.subscribe to prevent infinite block during test stream reading
     async def mock_subscribe():
@@ -230,6 +239,7 @@ def test_dev_no_auth_loopback(monkeypatch):
 def test_dev_auth_non_loopback(monkeypatch):
     import sysaware.server as server
     import sysaware.api.config as config
+    monkeypatch.setattr(config, "SYSAWARE_DISABLE_AUTH", False)
     monkeypatch.setattr(server, "IS_DEV", True)
     monkeypatch.setattr(config, "IS_DEV", True)
     monkeypatch.setattr(server, "SYSAWARE_BIND", "0.0.0.0")

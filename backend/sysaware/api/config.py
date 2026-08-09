@@ -91,13 +91,24 @@ cors_origins_env = os.getenv("SYSAWARE_CORS_ORIGINS")
 if cors_origins_env:
     CORS_ORIGINS = [orig.strip() for orig in cors_origins_env.split(",") if orig.strip()]
 else:
-    CORS_ORIGINS = [
-        "http://localhost:8000",
-        "http://127.0.0.1:8000",
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ]
+    if SYSAWARE_DISABLE_AUTH:
+        # Development: allow any LAN origin so Vite (5173) and FastAPI (8000) work over LAN without manual env.
+        # Production (SYSAWARE_DISABLE_AUTH=false) keeps restricted localhost defaults.
+        CORS_ORIGINS = ["*"]
+    else:
+        CORS_ORIGINS = [
+            "http://localhost:8000",
+            "http://127.0.0.1:8000",
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
+
+# When wildcard CORS is used, use regex to keep credentials=False safe; otherwise no regex.
+CORS_ALLOW_ORIGIN_REGEX = None
+if CORS_ORIGINS == ["*"]:
+    # allow any http origin for dev; FastAPI will echo the request origin when * is used with credentials False
+    CORS_ALLOW_ORIGIN_REGEX = r"https?://.*"
 
 # Allowed Proxy Hosts
 allowed_proxies_env = os.getenv("SYSAWARE_ALLOWED_PROXIES")
@@ -105,6 +116,12 @@ if allowed_proxies_env:
     ALLOWED_PROXIES = [h.strip() for h in allowed_proxies_env.split(",") if h.strip()]
 else:
     ALLOWED_PROXIES = ["127.0.0.1", "localhost"]
+
+# Fleet liveness window (minutes)
+try:
+    SYSAWARE_FLEET_LIVENESS_MIN = int(os.getenv("SYSAWARE_FLEET_LIVENESS_MIN", "5"))
+except ValueError:
+    SYSAWARE_FLEET_LIVENESS_MIN = 5
 
 # Timeouts
 AUTOTUNE_STREAM_TIMEOUT = 600

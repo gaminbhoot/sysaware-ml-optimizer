@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from .config import (
     CORS_ORIGINS,
+    CORS_ALLOW_ORIGIN_REGEX,
     MAX_PAYLOAD_SIZES,
     DEFAULT_MAX_PAYLOAD_SIZE,
     PROJECT_ROOT,
@@ -55,24 +56,58 @@ async def server_heartbeat_task():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handles startup and shutdown events."""
-    # Initialize DB
-    await anyio.to_thread.run_sync(store.init_db)
+    # Initialize DB with diagnostics
+    try:
+        await anyio.to_thread.run_sync(store.init_db)
+    except Exception as e:
+        logger.error(f"DB init failed: {e}")
+        try:
+            await anyio.to_thread.run_sync(store.init_db)
+            logger.info("DB init retry succeeded")
+        except Exception as e2:
+            logger.error(f"DB init retry failed: {e2}")
+    diag = await anyio.to_thread.run_sync(store.get_db_diagnostics)
+    logger.info(f"DB ready: path={diag['db_path']} exists={diag['exists']} size={diag['size_bytes']} tables={diag['tables']} fleet_count={diag['fleet_count']}")
     # Start background tasks
     asyncio.create_task(server_heartbeat_task())
     # Start UDP Discovery Beacon on port 8000
-    discovery.start_beacon(api_port=8000)
+    try:
+        discovery.start_beacon(api_port=8000)
+        from sysaware.infrastructure.discovery import _pick_lan_ipv4
+        import psutil, socket
+        lan_ip = _pick_lan_ipv4()
+        if lan_ip:
+            # find broadcast for lan_ip
+            bcast = None
+            for _, addrs in psutil.net_if_addrs().items():
+                for a in addrs:
+                    if a.family == socket.AF_INET and a.address == lan_ip:
+                        bcast = a.broadcast
+                        break
+            logger.info(f"Discovery beacon: {lan_ip} -> {bcast or '<broadcast>'}:8001 (api 8000)")
+        else:
+            logger.warning("Discovery beacon: no LAN IPv4 found; using default route for broadcast :8001")
+    except Exception as e:
+        logger.warning(f"Discovery beacon start failed: {e}")
     yield
 
 app = FastAPI(title="SysAware ML Optimizer API", lifespan=lifespan)
 
 # CORS Middleware
-app.add_middleware(
-    CORSMiddleware,
+_cors_kwargs = dict(
     allow_origins=CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+if CORS_ALLOW_ORIGIN_REGEX:
+    _cors_kwargs["allow_origin_regex"] = CORS_ALLOW_ORIGIN_REGEX
+app.add_middleware(
+    CORSMiddleware,
+    **_cors_kwargs,
+)
+import logging as _logging
+_logging.getLogger("sysaware.api.app").info(f"CORS origins: {CORS_ORIGINS} regex={CORS_ALLOW_ORIGIN_REGEX}")
 
 # Request Payload Size Limit Middleware
 app.add_middleware(

@@ -2,6 +2,7 @@ import socket
 import json
 import threading
 import time
+from dataclasses import dataclass
 from .logging_utils import get_logger
 
 logger = get_logger("sysaware.discovery")
@@ -9,56 +10,122 @@ logger = get_logger("sysaware.discovery")
 DISCOVERY_PORT = 8001
 BEACON_INTERVAL = 2
 
-def _pick_lan_ipv4() -> str | None:
-    """Return the first non-loopback IPv4 address found on any active interface."""
+# Interfaces that are never suitable for LAN broadcast
+IGNORED_PREFIXES = (
+    "lo",
+    "utun",
+    "awdl",
+    "llw",
+    "bridge",
+    "gif",
+    "stf",
+    "p2p",
+    "anpi",
+    "docker",
+    "vboxnet",
+    "vmnet",
+    "virbr",
+    "tailscale",
+    "wg",
+    "tun",
+    "tap",
+    "ipsec",
+)
+
+@dataclass
+class InterfaceInfo:
+    name: str
+    ip: str | None
+    netmask: str | None
+    broadcast: str | None
+    is_up: bool
+    reason: str  # "candidate" or "ignored: ..."
+
+def _collect_interfaces() -> list[InterfaceInfo]:
+    infos: list[InterfaceInfo] = []
     try:
         import psutil
-
         stats = psutil.net_if_stats()
-        ignored_prefixes = (
-            "lo",
-            "utun",
-            "awdl",
-            "llw",
-            "bridge",
-            "gif",
-            "stf",
-            "p2p",
-            "anpi",
-        )
-
-        for interface, addrs in psutil.net_if_addrs().items():
-            if interface.startswith(ignored_prefixes):
-                continue
-            if interface in stats and not stats[interface].isup:
-                continue
-
+        for iface, addrs in psutil.net_if_addrs().items():
+            is_up = stats.get(iface).isup if iface in stats else True
             for addr in addrs:
                 if addr.family != socket.AF_INET:
                     continue
                 ip = addr.address
-                if not ip or ip.startswith("127.") or ip == "0.0.0.0":
-                    continue
-                # Skip link-local addresses and interfaces without IPv4 broadcast.
-                if ip.startswith("169.254."):
-                    continue
-                if not addr.broadcast:
-                    continue
-                return ip
+                netmask = getattr(addr, "netmask", None)
+                broadcast = getattr(addr, "broadcast", None)
+                reason = "candidate"
+                if iface.startswith(IGNORED_PREFIXES):
+                    reason = f"ignored: prefix {iface} matches {[p for p in IGNORED_PREFIXES if iface.startswith(p)][0]}*"
+                elif not is_up:
+                    reason = "ignored: interface down"
+                elif not ip or ip.startswith("127.") or ip == "0.0.0.0":
+                    reason = "ignored: loopback/unspecified"
+                elif ip.startswith("169.254."):
+                    reason = "ignored: link-local"
+                elif not broadcast:
+                    reason = "ignored: no broadcast (point-to-point or /32)"
+                infos.append(InterfaceInfo(name=iface, ip=ip, netmask=netmask, broadcast=broadcast, is_up=is_up, reason=reason))
     except Exception as e:
         logger.debug(f"Interface enumeration failed: {e}")
-    return None
+    return infos
+
+def _pick_lan_ipv4() -> str | None:
+    """Return best LAN IPv4, preferring physical en* interfaces."""
+    candidates = [i for i in _collect_interfaces() if i.reason == "candidate"]
+    if not candidates:
+        return None
+    # Prefer en0 > en1 > en* > other physical; sort by interface name priority
+    def score(info: InterfaceInfo) -> tuple:
+        # en0 best, en1 next, other en* next, then others
+        if info.name == "en0":
+            pri = 0
+        elif info.name.startswith("en"):
+            try:
+                pri = 1 + int(info.name[2:])
+            except:
+                pri = 10
+        else:
+            pri = 100
+        # Prefer larger subnet (smaller prefix) is not available without netmask calc; just use name length
+        return (pri, info.name)
+    candidates.sort(key=score)
+    return candidates[0].ip
+
+def _log_discovery_diagnostics():
+    infos = _collect_interfaces()
+    if not infos:
+        logger.warning("LAN discovery interfaces: no IPv4 interfaces found")
+        return
+    lines = ["LAN discovery interfaces:"]
+    for info in infos:
+        if info.reason == "candidate":
+            lines.append(f"  {info.name}: {info.ip}/{_mask_to_prefix(info.netmask) if info.netmask else '?'} -> {info.broadcast} ({info.reason})")
+        else:
+            # concise ignored
+            ip_disp = info.ip or "-"
+            lines.append(f"  {info.name}: {ip_disp} -> ignored ({info.reason.split('ignored: ')[-1]})")
+    logger.info("\n".join(lines))
+    chosen = _pick_lan_ipv4()
+    if chosen:
+        # find broadcast for chosen
+        bcast = next((i.broadcast for i in infos if i.ip == chosen), "<broadcast>")
+        logger.info(f"Discovery beacon: {chosen} -> {bcast}:{DISCOVERY_PORT} (api 8000)")
+    else:
+        logger.warning("Discovery beacon: no LAN IPv4 found; using default route for broadcast :8001")
+
+def _mask_to_prefix(mask: str) -> int:
+    try:
+        return sum(bin(int(x)).count("1") for x in mask.split("."))
+    except:
+        return 0
 
 def start_beacon(api_port: int):
     """Starts a UDP broadcast beacon on the server side."""
+    _log_discovery_diagnostics()
     def beacon_loop():
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-
-        # Pin outgoing UDP to a real LAN interface so the kernel doesn't
-        # route broadcasts through a VPN tunnel (utun*) or Apple-link-local
-        # NICs (awdl0, llw0, bridge0). Without this, en0 clients never see
-        # the beacon even when the machines share an SSID.
         bind_ip = _pick_lan_ipv4()
         if bind_ip:
             try:
@@ -70,7 +137,7 @@ def start_beacon(api_port: int):
                 sock.bind((bind_ip, 0))
                 logger.info(f"Discovery beacon pinned to interface {bind_ip}")
             except Exception as e:
-                logger.warning(f"Could not bind UDP socket to {bind_ip}: {e}")
+                logger.warning(f"Could not bind UDP socket to {bind_ip}: {e} (Operation not permitted in sandbox is expected in CI)")
         else:
             logger.warning("No LAN IPv4 address found; beacon will use the kernel default route.")
 
@@ -86,12 +153,13 @@ def start_beacon(api_port: int):
             except Exception as e:
                 logger.debug(f"Generic broadcast error: {e}")
 
-            # 2. Send to specific active interface broadcast addresses (fixes macOS interface routing issues)
+            # 2. Send to specific active interface broadcast addresses
             try:
                 import psutil
                 for interface, addrs in psutil.net_if_addrs().items():
+                    if interface.startswith(IGNORED_PREFIXES):
+                        continue
                     for addr in addrs:
-                        # AF_INET is IPv4. Send to the interface's broadcast address if present.
                         if addr.family == socket.AF_INET and addr.broadcast:
                             try:
                                 sock.sendto(beacon_data, (addr.broadcast, DISCOVERY_PORT))
@@ -106,9 +174,9 @@ def start_beacon(api_port: int):
     thread.start()
     logger.info(f"Discovery beacon started on UDP {DISCOVERY_PORT}")
 
-def discover_server(timeout: float = 5.0) -> str | None:
-    """Listens for a server beacon on the client side, with a local fallback."""
-    logger.info("Discovery: Searching for SysAware server on local network...")
+def discover_server(timeout: float = 8.0) -> str | None:
+    """Listens for UDP beacon; returns server URL only if verified via HTTP. No localhost fallback — caller must handle standalone mode explicitly."""
+    logger.info(f"Discovery: Searching for SysAware server on LAN (UDP :{DISCOVERY_PORT}, timeout {timeout}s)...")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if hasattr(socket, "SO_REUSEPORT"):
@@ -116,8 +184,9 @@ def discover_server(timeout: float = 5.0) -> str | None:
         try:
             sock.bind(('', DISCOVERY_PORT))
         except Exception as e:
-            logger.debug(f"Could not bind to discovery port: {e}")
-            # Fallback will handle it
+            logger.warning(f"Discovery: Could not bind to UDP {DISCOVERY_PORT}: {e} — discovery unavailable. Use --server explicitly.")
+            logger.info("Discovery: No server detected (bind failed).")
+            return None
         else:
             sock.settimeout(timeout)
             start_time = time.time()
@@ -129,92 +198,30 @@ def discover_server(timeout: float = 5.0) -> str | None:
                         server_ip = addr[0]
                         api_port = message.get("api_port", 8000)
                         discovered = f"http://{server_ip}:{api_port}"
-                        logger.info(f"Discovery: Found server at {discovered}. Verifying reachability...")
-
+                        logger.info(f"Discovery found {discovered} via UDP. Verifying reachability...")
                         import os
                         import requests
                         headers = {}
                         api_key = os.getenv("SYSAWARE_API_KEY")
                         if api_key:
                             headers["X-API-Key"] = api_key
-
-                        # 1. Verify if directly reachable
                         try:
-                            res = requests.get(f"{discovered}/api/health", headers=headers, timeout=0.5)
+                            res = requests.get(f"{discovered}/api/health", headers=headers, timeout=1.0)
                             if res.status_code == 200:
-                                logger.info(f"Discovery: Server is active and reachable at {discovered}")
+                                logger.info(f"Discovery found {discovered} via UDP")
                                 return discovered
+                            elif res.status_code == 401:
+                                logger.error(f"Discovery: Server at {discovered} requires API key (401). Set SYSAWARE_API_KEY to match the server.")
+                                return None
+                            else:
+                                logger.warning(f"Discovery: Server at {discovered} returned HTTP {res.status_code}, ignoring.")
                         except Exception:
                             logger.debug(f"Discovered server at {discovered} is not directly reachable.")
-
-                        # 2. Check if local IP and fallback to localhost
-                        is_local = False
-                        if server_ip in ["127.0.0.1", "localhost", "::1"]:
-                            is_local = True
-                        else:
-                            try:
-                                import psutil
-                                for interface, addrs in psutil.net_if_addrs().items():
-                                    for interface_addr in addrs:
-                                        if interface_addr.family == socket.AF_INET and interface_addr.address == server_ip:
-                                            is_local = True
-                                            break
-                                    if is_local:
-                                        break
-                            except Exception:
-                                pass
-
-                        if is_local:
-                            fallback_url = f"http://127.0.0.1:{api_port}"
-                            logger.info(f"Discovered IP {server_ip} is local but unreachable. Testing fallback to {fallback_url}...")
-                            try:
-                                res = requests.get(f"{fallback_url}/api/health", headers=headers, timeout=0.5)
-                                if res.status_code == 200:
-                                    logger.info(f"Discovery: Successfully fell back to local server at {fallback_url}")
-                                    return fallback_url
-                            except Exception:
-                                logger.debug(f"Fallback to {fallback_url} failed.")
+                        logger.warning(f"Discovery: Beacon from {discovered} not HTTP-reachable; ignoring. Use --server if needed.")
                 except (socket.timeout, json.JSONDecodeError):
                     continue
                 except Exception as e:
                     logger.debug(f"Discovery listen error: {e}")
                     break
-    
-    # Local Fallback: If we're on the same machine, try localhost
-    logger.info("Discovery: No server found via UDP. Checking for local instance...")
-    try:
-        import os
-        import requests
-        
-        # Build headers if key is available locally
-        headers = {}
-        api_key = os.getenv("SYSAWARE_API_KEY")
-        if api_key:
-            headers["X-API-Key"] = api_key
- 
-        # Try common local addresses
-        for host in ["127.0.0.1", "localhost"]:
-            try:
-                # First try public /api/health
-                res = requests.get(f"http://{host}:8000/api/health", headers=headers, timeout=0.5)
-                if res.status_code == 200:
-                    fallback = f"http://{host}:8000"
-                    logger.info(f"Discovery: Local server detected at {fallback}")
-                    return fallback
-            except:
-                pass
- 
-            try:
-                # Fallback to /api/system with headers
-                res = requests.get(f"http://{host}:8000/api/system", headers=headers, timeout=0.5)
-                if res.status_code == 200:
-                    fallback = f"http://{host}:8000"
-                    logger.info(f"Discovery: Local server detected at {fallback}")
-                    return fallback
-            except:
-                continue
-    except:
-        pass
-                
-    logger.info("Discovery: No server detected.")
+    logger.info("Discovery: No server detected via UDP. Use --server http://<SERVER-LAN-IP>:8000 if the server is known.")
     return None
