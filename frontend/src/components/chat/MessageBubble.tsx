@@ -46,15 +46,15 @@ export const MessageBubble = ({
       transition={{ delay: 0.05 }}
       className={cn(
         "flex gap-6 max-w-[85%] md:max-w-[75%] relative group/bubble",
-        isUser ? "ml-auto flex-row-reverse" : "w-full"
+        isUser ? "ml-auto flex-row-reverse items-center" : "w-full items-start"
       )}
     >
       {/* Avatar */}
       <div className={cn(
-        "w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 mt-1 shadow-md border",
+        "w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 shadow-md border",
         isUser
           ? "bg-white/10 text-white border-white/5"
-          : "bg-emerald/10 text-emerald border-emerald/10 shadow-[0_0_10px_rgba(16,185,129,0.1)]"
+          : "bg-emerald/10 text-emerald border-emerald/10 shadow-[0_0_10px_rgba(16,185,129,0.1)] mt-1"
       )}>
         {isUser ? <User size={16} /> : <Bot size={16} />}
       </div>
@@ -112,8 +112,8 @@ export const MessageBubble = ({
       {/* Content bubble */}
       <div className={cn(
         isUser
-          ? "p-4.5 px-6 rounded-[22px] rounded-br-none text-[15px] leading-relaxed shadow-xl border border-white/10 bg-white/5 text-white/90 relative"
-          : "p-4 px-1 text-[15px] leading-relaxed text-white/95 relative w-full"
+          ? "px-4 py-2.5 rounded-[20px] rounded-br-[5px] text-[15px] leading-[1.4] shadow-none border-0 bg-[#2f2f2f] text-white relative flex items-center min-h-[40px]"
+          : "p-4 px-1 text-[15px] leading-relaxed text-white/90 relative w-full"
       )}>
         {/* Inline editing for User */}
         {isUser && editingMessageIndex === i ? (
@@ -150,11 +150,14 @@ export const MessageBubble = ({
             )}
 
             {/* Render actual response Markdown */}
-            {parsed.content || isUser ? (
+            {isUser ? (
+              <span className="whitespace-pre-wrap break-words leading-normal block w-full">{msg.content}</span>
+            ) : parsed.content ? (
               <div className="markdown-content whitespace-pre-wrap overflow-x-auto">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{
+                    p: ({ children, ...props }: any) => <p className="my-2 first:mt-0 last:mb-0 leading-relaxed" {...props}>{children}</p>,
                     code({ node, inline, className, children, ...props }: any) {
                       const match = /language-(\w+)/.exec(className || '');
                       const lang = match ? match[1] : 'code';
@@ -188,12 +191,12 @@ export const MessageBubble = ({
                     }
                   }}
                 >
-                  {isUser ? msg.content : parsed.content}
+                  {parsed.content}
                 </ReactMarkdown>
               </div>
             ) : (
               // Render Typing indicator if empty content
-              <div className="flex gap-1.5 pt-2">
+              <div className="flex gap-1.5 py-1 items-center">
                 <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1 }} className="w-1.5 h-1.5 rounded-full bg-emerald/60 animate-pulse" />
                 <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1.5 h-1.5 rounded-full bg-emerald/60 animate-pulse" />
                 <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1.5 h-1.5 rounded-full bg-emerald/60 animate-pulse" />

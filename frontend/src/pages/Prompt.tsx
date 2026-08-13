@@ -71,10 +71,11 @@ export const Prompts = () => {
     startNewChat,
     deleteChat,
     renameChat,
+    clearAllConversations,
     setConversations
-  } = useConversations({ 
-    modelId: modelAnalysis?.model_id || modelAnalysis?.model_name || 'default', 
-    addNotification 
+  } = useConversations({
+    modelId: modelAnalysis?.model_id || modelAnalysis?.model_name || 'default',
+    addNotification
   });
 
   // Chat Streaming Custom Hook
@@ -120,7 +121,7 @@ export const Prompts = () => {
     }
   }, [currentChatId, activeChat?.modelId]);
 
-  // Fetch available models from backend
+  // Fetch available models from backend — always reconcile stale persisted modelId
   const fetchAvailableModels = async () => {
     setIsModelsLoading(true);
     try {
@@ -128,16 +129,25 @@ export const Prompts = () => {
       const port = lmStudioPort || 1234;
       const models = await api.listRuntimeModels('lmstudio', host, port);
       setAvailableModels(models || []);
-      if (models && models.length > 0 && !selectedModel) {
-        const active = models.find((m: any) => m.model_id === modelAnalysis?.model_id);
-        if (active) {
-          setSelectedModel(active.model_id);
-        } else {
-          // Prefer smallest compatible chat model (avoid 12B by default, prefer 0.5B)
-          const chatModels = models.filter((m: any) => m.model_name && !m.model_name.toLowerCase().includes('embed'));
-          const sorted = [...chatModels].sort((a: any, b: any) => (a.num_params || a.size_mb || 0) - (b.num_params || b.size_mb || 0));
-          const smallest = sorted[0] || models[0];
-          setSelectedModel(smallest.model_id);
+      if (models && models.length > 0) {
+        const selectedStillValid = selectedModel ? models.some((m: any) => m.model_id === selectedModel) : false;
+        const activeStillValid = modelAnalysis?.model_id ? models.some((m: any) => m.model_id === modelAnalysis.model_id) : false;
+        if (!selectedModel || !selectedStillValid) {
+          // Prefer the currently loaded model if it exists in the list, otherwise smallest chat model
+          let nextId: string | null = null;
+          if (activeStillValid && modelAnalysis?.model_id) {
+            nextId = modelAnalysis.model_id;
+          } else {
+            const chatModels = models.filter((m: any) => m.model_name && !m.model_name.toLowerCase().includes('embed'));
+            const sorted = [...chatModels].sort((a: any, b: any) => (a.num_params || a.size_mb || 0) - (b.num_params || b.size_mb || 0));
+            const smallest = sorted[0] || models[0];
+            nextId = smallest?.model_id || null;
+          }
+          if (nextId && nextId !== selectedModel) {
+            setSelectedModel(nextId);
+            // also heal the persisted conversation's modelId so we don't resurrect stale id
+            if (currentChatId) updateActiveChatModel(nextId);
+          }
         }
       }
     } catch (err) {
@@ -152,6 +162,23 @@ export const Prompts = () => {
       fetchAvailableModels();
     }
   }, [isChatOpen, lmStudioHost, lmStudioPort]);
+
+  // Heal stale selection if availableModels arrives after initial render (e.g., cached models load)
+  useEffect(() => {
+    if (availableModels.length > 0 && selectedModel) {
+      const stillValid = availableModels.some((m: any) => m.model_id === selectedModel);
+      if (!stillValid) {
+        const chatModels = availableModels.filter((m: any) => m.model_name && !m.model_name.toLowerCase().includes('embed'));
+        const sorted = [...chatModels].sort((a: any, b: any) => (a.num_params || a.size_mb || 0) - (b.num_params || b.size_mb || 0));
+        const smallest = sorted[0] || availableModels[0];
+        const nextId = smallest?.model_id;
+        if (nextId) {
+          setSelectedModel(nextId);
+          if (currentChatId) updateActiveChatModel(nextId);
+        }
+      }
+    }
+  }, [availableModels, selectedModel, currentChatId]);
 
   // Handle model change / loading
   const handleModelChange = async (modelId: string) => {
@@ -310,6 +337,7 @@ export const Prompts = () => {
               setEditedConversationTitle={setEditedConversationTitle}
               renameChat={renameChat}
               deleteChat={deleteChat}
+              clearAllConversations={clearAllConversations}
             />
 
             {/* Chat Workspace (Center) */}

@@ -77,6 +77,19 @@ export function useChatStream({
     let hasThinkStarted = false;
     let thinkEndTime = 0;
     let fullContent = '';
+    let hasError = false;
+
+    const applyAssistantUpdate = (msg: Message) => {
+      assistantMsg = msg;
+      setConversations(prev => prev.map(c => {
+        if (c.id === currentChatId) {
+          const msgs = [...c.messages];
+          msgs[msgs.length - 1] = assistantMsg;
+          return { ...c, messages: msgs };
+        }
+        return c;
+      }));
+    };
 
     try {
       await api.streamChat(
@@ -85,6 +98,20 @@ export function useChatStream({
         lmStudioHost || '127.0.0.1',
         lmStudioPort || 1234,
         (data) => {
+          // Unified error handling — backend may send {error} or {status:'error',detail}
+          const errMsg = data?.error || (data?.status === 'error' ? (data?.detail || data?.message) : null);
+          if (errMsg) {
+            hasError = true;
+            addNotification({ type: 'error', title: 'Model Error', message: String(errMsg).slice(0, 300) });
+            applyAssistantUpdate({
+              role: 'assistant',
+              content: `⚠️ ${errMsg}\n\nTip: Check LM Studio is running (http://${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}), a model is loaded, and you've selected a valid model in the dropdown.`,
+              thinking: '',
+              isThinking: false
+            });
+            return;
+          }
+          if (data?.status === 'done') return;
           // Handle reasoning separately (wrapped as <think> by backend, but keep fallback)
           if (data.reasoning) {
             fullContent += `<think>${data.reasoning}`;
@@ -101,50 +128,74 @@ export function useChatStream({
               ? parseFloat(((thinkEndTime - startTime) / 1000).toFixed(1))
               : parseFloat(((Date.now() - startTime) / 1000).toFixed(1));
 
-            assistantMsg = {
+            applyAssistantUpdate({
               role: 'assistant',
               content: parsed.parsedContent,
               thinking: parsed.parsedThinking,
               isThinking: parsed.isStillThinking,
               thinkingDuration: hasThinkStarted ? duration : undefined
-            };
-
-            setConversations(prev => prev.map(c => {
-              if (c.id === currentChatId) {
-                const msgs = [...c.messages];
-                msgs[msgs.length - 1] = assistantMsg;
-                return { ...c, messages: msgs };
-              }
-              return c;
-            }));
+            });
           } else if (data.error) {
+            hasError = true;
             addNotification({ type: 'error', title: 'Model Error', message: data.error });
-            assistantMsg = {
+            applyAssistantUpdate({
               role: 'assistant',
               content: `⚠️ ${data.error}`,
               thinking: '',
               isThinking: false
-            };
-            setConversations(prev => prev.map(c => {
-              if (c.id === currentChatId) {
-                const msgs = [...c.messages];
-                msgs[msgs.length - 1] = assistantMsg;
-                return { ...c, messages: msgs };
-              }
-              return c;
-            }));
+            });
           }
         },
         controller.signal
       );
+      // If stream ended with no content and no error, surface a helpful empty-response error
+      if (!hasError && !fullContent.trim()) {
+        const emptyErr = `No response from LM Studio at ${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}. Is a model loaded and the Local Server ON?`;
+        addNotification({ type: 'error', title: 'No Response', message: emptyErr });
+        // Only overwrite if the placeholder is still empty
+        setConversations(prev => {
+          const active = prev.find(c => c.id === currentChatId);
+          const last = active?.messages[active.messages.length - 1];
+          if (last && last.role === 'assistant' && !String(last.content).trim() && !hasError) {
+            return prev.map(c => {
+              if (c.id === currentChatId) {
+                const msgs = [...c.messages];
+                msgs[msgs.length - 1] = { role: 'assistant', content: `⚠️ ${emptyErr}`, thinking: '', isThinking: false };
+                return { ...c, messages: msgs };
+              }
+              return c;
+            });
+          }
+          return prev;
+        });
+      } else if (hasThinkStarted && fullContent.includes('<think>') && !fullContent.includes('</think>')) {
+        // Stream closed while still thinking — auto-close for clean render
+        const parsed = parseThinkingTags(fullContent + '</think>', hasThinkStarted, thinkEndTime || Date.now());
+        applyAssistantUpdate({
+          role: 'assistant',
+          content: parsed.parsedContent,
+          thinking: parsed.parsedThinking,
+          isThinking: false,
+          thinkingDuration: parsed.thinkEndTime ? parseFloat(((parsed.thinkEndTime - startTime) / 1000).toFixed(1)) : undefined
+        });
+      }
     } catch (e: any) {
       if (e.name === 'AbortError') {
         console.log('Stream aborted');
       } else {
-        addNotification({ type: 'error', title: 'Connection Failed', message: e.message });
+        const rawMsg = e?.message || String(e);
+        const isFetchFail = /failed to fetch/i.test(rawMsg);
+        const friendlyMsg = isFetchFail
+          ? 'Backend not reachable (Failed to fetch)'
+          : rawMsg;
+        addNotification({ type: 'error', title: 'Connection Failed', message: friendlyMsg });
         // Show error in chat if no content received
         if (!fullContent) {
-          const errMsg: Message = { role: 'assistant', content: `⚠️ Connection failed: ${e.message}`, thinking: '', isThinking: false };
+          const backendUrl = `${window.location.protocol}//${window.location.hostname}:8000`;
+          const hint = isFetchFail
+            ? `Backend isn't running. Start it in a terminal:\n  PYTHONPATH=backend python backend/sysaware/server.py\nThen verify ${backendUrl}/api/health is reachable.`
+            : `Verify backend is running on ${backendUrl} and LM Studio is running with Local Server ON at ${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}.`;
+          const errMsg: Message = { role: 'assistant', content: `⚠️ Connection failed: ${friendlyMsg}\n\n${hint}`, thinking: '', isThinking: false };
           setConversations(prev => prev.map(c => {
             if (c.id === currentChatId) {
               const msgs = [...c.messages];

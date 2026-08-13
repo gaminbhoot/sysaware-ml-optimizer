@@ -1,6 +1,8 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageSquare, Plus, Check, X, Edit2, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { cn } from '../lib/utils';
+import { ConfirmationModal } from './ui/ConfirmationModal';
 import type { Conversation } from '../types';
 
 interface ConversationSidebarProps {
@@ -15,6 +17,7 @@ interface ConversationSidebarProps {
   setEditedConversationTitle: (title: string) => void;
   renameChat: (id: string, title: string) => void;
   deleteChat: (id: string, e: React.MouseEvent) => void;
+  clearAllConversations?: () => void;
 }
 
 export const ConversationSidebar = ({
@@ -28,8 +31,10 @@ export const ConversationSidebar = ({
   editedConversationTitle,
   setEditedConversationTitle,
   renameChat,
-  deleteChat
+  deleteChat,
+  clearAllConversations,
 }: ConversationSidebarProps) => {
+  const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   return (
     <AnimatePresence>
       {isConversationsSidebarOpen && (
@@ -42,7 +47,7 @@ export const ConversationSidebar = ({
         >
           <div className="p-5 border-b border-white/10 flex items-center justify-between">
             <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Conversations</span>
-            <button 
+            <button
               onClick={startNewChat}
               className="p-1.5 hover:bg-white/5 rounded-lg border border-white/10 text-white/40 hover:text-white transition-colors"
               title="New Conversation"
@@ -136,6 +141,19 @@ export const ConversationSidebar = ({
             })}
           </div>
 
+          {/* Clear All */}
+          {clearAllConversations && conversations.length > 0 && (
+            <div className="p-3 border-t border-white/5">
+              <button
+                onClick={() => setShowClearAllConfirm(true)}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-rose-500/10 hover:border-rose-500/20 hover:text-rose-400 text-white/30 transition-all text-[10px] font-mono uppercase tracking-widest"
+              >
+                <Trash2 size={12} />
+                Clear All History
+              </button>
+            </div>
+          )}
+
           {/* User Profile Card */}
           <div className="p-5 border-t border-white/10 bg-[#070709] flex items-center gap-3 mt-auto shrink-0">
             <div className="w-9 h-9 rounded-full bg-emerald/10 border border-emerald/20 flex items-center justify-center text-emerald font-mono text-xs font-bold shadow-inner">
@@ -146,6 +164,16 @@ export const ConversationSidebar = ({
               <span className="text-[9px] font-mono text-white/30 uppercase tracking-wider mt-0.5 font-semibold">Local Node</span>
             </div>
           </div>
+
+          <ConfirmationModal
+            isOpen={showClearAllConfirm}
+            onClose={() => setShowClearAllConfirm(false)}
+            onConfirm={() => clearAllConversations?.()}
+            title="Clear All Conversations?"
+            message="This will permanently delete all conversations and start a fresh session. This cannot be undone."
+            confirmLabel="Clear All"
+            variant="danger"
+          />
 
         </motion.div>
       )}

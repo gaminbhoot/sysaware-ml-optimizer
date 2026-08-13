@@ -202,13 +202,14 @@ class LMStudioClient:
         
         try:
             print(f"LM Studio Client: Chat stream start host={self.host}:{self.port} model={model_id}")
-            response = requests.post(url, json=payload, stream=True, timeout=(15, 60))
+            response = requests.post(url, json=payload, stream=True, timeout=(5, 30))
             if response.status_code != 200:
                 try:
                     err_body = response.text[:500]
                 except:
                     err_body = ""
-                yield {"error": f"LM Studio error {response.status_code}: {err_body}"}
+                hint = " — is LM Studio running and is a model loaded? Check Local Server ON and model list at /v1/models"
+                yield {"error": f"LM Studio error {response.status_code} at {self.host}:{self.port}{hint}: {err_body}"}
                 return
 
             first_chunk = False
@@ -262,7 +263,9 @@ class LMStudioClient:
                 yield {"content": "</think>"}
             print(f"LM Studio Client: Chat stream completed")
         except Exception as e:
-            yield {"error": str(e)}
+            # actionable hint for connection errors
+            hint = f" — cannot reach LM Studio at {self.host}:{self.port}. Is the Local Server ON?"
+            yield {"error": f"{str(e)}{hint}"}
 
     def _map_to_analysis(self, lm_model: Dict[str, Any]) -> Dict[str, Any]:
         """Maps LM Studio model metadata to SysAware ModelAnalysis structure."""

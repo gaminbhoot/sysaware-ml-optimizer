@@ -134,7 +134,7 @@ class OllamaClient:
         }
         
         try:
-            response = requests.post(url, json=payload, stream=True, timeout=(30, 60))
+            response = requests.post(url, json=payload, stream=True, timeout=(5, 30))
             if response.status_code != 200:
                 yield {"error": f"Ollama error {response.status_code}"}
                 return

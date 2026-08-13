@@ -27,6 +27,7 @@ from .routers import (
     runtimes,
     telemetry,
     prompt,
+    voice,
 )
 from sysaware.infrastructure import store
 from sysaware.infrastructure import discovery as discovery
@@ -127,6 +128,7 @@ app.include_router(optimize.router)
 app.include_router(runtimes.router)
 app.include_router(telemetry.router)
 app.include_router(prompt.router)
+app.include_router(voice.router)
 
 # --- Serve React Frontend ---
 # Search in root level frontend/dist
