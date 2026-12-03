@@ -74,6 +74,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     let pollInterval: number;
     let eventSource: EventSource | null = null;
     let reconnectTimeout: number;
+    let disposed = false;
 
     const connectStream = async () => {
       if (eventSource) eventSource.close();
@@ -88,6 +89,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
         console.error("Failed to retrieve short-lived stream token:", e);
       }
 
+      if (disposed) return;
       const url = token ? `/api/telemetry/stream?token=${encodeURIComponent(token)}` : '/api/telemetry/stream';
       eventSource = new EventSource(url);
       
@@ -123,10 +125,8 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
             }
 
             setHistory(prev => {
-              const newData = data;
-              if (!newData.timestamp) newData.timestamp = new Date().toISOString();
-              const updated = [newData, ...prev.filter(h => 
-                !(h.machine_id === newData.machine_id && h.timestamp === newData.timestamp)
+              const updated = [data, ...prev.filter(h =>
+                !(h.machine_id === data.machine_id && h.timestamp === data.timestamp)
               )];
               return updated.slice(0, 100);
             });
@@ -154,6 +154,19 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
                 status: 'active'
               };
               return updated;
+            });
+          } else if (message.type === 'heartbeat' && message.data?.machine_id) {
+            const heartbeat = message.data;
+            setActiveNodes(prev => {
+              const node = prev.find(item => item.machine_id === heartbeat.machine_id);
+              if (node && node.last_seen > heartbeat.last_seen) return prev;
+              const next = {
+                ...heartbeat,
+                hardware_profile: heartbeat.hardware_profile ?? node?.hardware_profile ?? {},
+              };
+              return node
+                ? prev.map(item => item === node ? next : item)
+                : [...prev, next];
             });
           } else if (message.type === 'join_request') {
             // Deprecated modal flow — nodes are now auto-approved on join.
@@ -185,6 +198,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     connectStream();
 
     return () => {
+      disposed = true;
       if (eventSource) eventSource.close();
       stopPolling();
       clearTimeout(reconnectTimeout);

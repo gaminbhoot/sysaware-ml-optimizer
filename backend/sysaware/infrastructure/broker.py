@@ -14,6 +14,7 @@ class EventBroker:
         queue = asyncio.Queue(maxsize=self.max_queue_size)
         self.listeners.add(queue)
         try:
+            yield ": connected\n\n"
             while True:
                 try:
                     msg = await asyncio.wait_for(queue.get(), timeout=25.0)

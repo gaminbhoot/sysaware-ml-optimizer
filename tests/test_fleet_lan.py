@@ -49,6 +49,34 @@ def test_db_override_via_env(tmp_path, monkeypatch):
     assert diag["db_path"] == str(custom)
     assert "telemetry" in diag["tables"]
 
+
+def test_db_resolution_preserves_existing_legacy_database(tmp_path, monkeypatch):
+    from sysaware.api import config
+    from sysaware.infrastructure import store
+
+    monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("SYSAWARE_DB_PATH", raising=False)
+    default = tmp_path / "data" / "telemetry.db"
+    legacy = tmp_path / "backend" / "data" / "telemetry.db"
+    legacy.parent.mkdir(parents=True)
+    with sqlite3.connect(legacy) as conn:
+        conn.execute("CREATE TABLE retained_history (id INTEGER)")
+
+    assert Path(store._resolve_db_path()) == legacy
+    monkeypatch.setattr(store, "DB_PATH", str(legacy))
+    store.init_db()
+    assert "retained_history" in store.get_db_diagnostics()["tables"]
+    assert not default.exists()
+
+    override = tmp_path / "custom.db"
+    monkeypatch.setenv("SYSAWARE_DB_PATH", str(override))
+    monkeypatch.setattr(store, "DB_PATH", store._resolve_db_path())
+    store.init_db()
+
+    assert store.DB_PATH == str(override)
+    assert "retained_history" not in store.get_db_diagnostics()["tables"]
+    assert legacy.is_file() and not legacy.is_symlink()
+
 def test_health_db_endpoint(isolated_db):
     from sysaware.server import app
     client = TestClient(app)
@@ -133,33 +161,34 @@ def test_broker_overflow_keeps_newest():
     from sysaware.infrastructure.broker import EventBroker
     async def run():
         broker = EventBroker(max_queue_size=2, max_concurrent_streams=5)
-        # Start a subscriber
         gen = broker.subscribe()
-        # Need to start subscribe task
-        task = asyncio.create_task(gen.__anext__())
-        await asyncio.sleep(0.05)
-        # Fill queue beyond size: publish 5 messages quickly
-        for i in range(5):
-            await broker.publish({"seq": i})
-        # The queue should have kept newest (seq 4) not None sentinel
-        # Cancel subscriber
-        task.cancel()
         try:
-            await task
-        except asyncio.CancelledError:
-            pass
-        # Check that listeners still valid and no None enqueued
-        # Re-publish and consume
-        q = list(broker.listeners)[0] if broker.listeners else None
-        if q:
-            # Drain
-            items = []
-            while not q.empty():
-                items.append(q.get_nowait())
-            # None should not be in items (broker fixed to not enqueue None)
-            assert None not in items
-            assert any("seq" in x for x in items)
+            assert await anext(gen) == ": connected\n\n"
+            for i in range(5):
+                await broker.publish({"seq": i})
+            newest = [json.loads((await anext(gen)).removeprefix("data: ")) for _ in range(2)]
+            assert newest == [{"seq": 3}, {"seq": 4}]
+        finally:
+            await gen.aclose()
     asyncio.run(run())
+
+
+def test_heartbeat_publishes_persisted_node(isolated_db, monkeypatch):
+    from unittest.mock import AsyncMock
+    from sysaware.api.services import telemetry
+    from sysaware.server import app
+
+    publish = AsyncMock()
+    monkeypatch.setattr(telemetry.broker, "publish", publish)
+    client = TestClient(app)
+    response = client.post("/api/telemetry/heartbeat", json={
+        "machine_id": "live-fixture",
+        "hardware_profile": {"cpu_cores": 8},
+        "status": "benchmarking",
+    })
+    assert response.status_code == 200
+    node = client.get("/api/fleet/active").json()["nodes"][0]
+    publish.assert_awaited_once_with({"type": "heartbeat", "data": node})
 
 def test_cli_discovery_explicit_server_wins(monkeypatch):
     from sysaware.cli import run_pipeline

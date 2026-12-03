@@ -12,19 +12,18 @@ export const CLICommandLauncher = memo(({
   addNotification
 }: CLICommandLauncherProps) => {
   const ingestionUrl = `${serverBaseUrl}/api/telemetry/ingest`;
-  const proxyUrl = `${serverBaseUrl}/v1`;
   const cliLaunchCmd = `export SYSAWARE_API_KEY="your_api_key"\npython backend/sysaware/cli.py --model-path <model_path> --server ${serverBaseUrl}`;
 
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
-  const handleCopy = useCallback((text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedText(text);
-    addNotification({
-      type: 'success',
-      message: 'Copied to clipboard!'
-    });
-    setTimeout(() => setCopiedText(null), 2000);
+  const handleCopy = useCallback(async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedText(text);
+      setTimeout(() => setCopiedText(null), 2000);
+    } catch {
+      addNotification({ type: 'error', message: 'Clipboard unavailable. Select the text to copy it.' });
+    }
   }, [addNotification]);
 
   return (
@@ -52,18 +51,6 @@ export const CLICommandLauncher = memo(({
             </div>
           </div>
 
-          <div>
-            <p className="text-[10px] text-muted mb-1 uppercase font-mono tracking-wider">OpenAI Proxy URL</p>
-            <div className="flex items-center justify-between p-2 rounded-lg bg-black/20 border border-white/5 font-mono text-[11px] text-silver/80">
-              <span className="truncate pr-2">{proxyUrl}</span>
-              <button
-                onClick={() => handleCopy(proxyUrl)}
-                className="text-silver/40 hover:text-white transition-colors hover:underline text-[10px]"
-              >
-                {copiedText === proxyUrl ? "Copied!" : "Copy"}
-              </button>
-            </div>
-          </div>
         </div>
       </div>
 

@@ -98,7 +98,7 @@ export const api = {
   },
 
   async removeFleetNode(id: string): Promise<void> {
-    await request<void>(`/api/fleet/node/${id}`, { method: 'DELETE' });
+    await request<void>(`/api/fleet/node/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async clearTelemetryHistory(range: string): Promise<void> {

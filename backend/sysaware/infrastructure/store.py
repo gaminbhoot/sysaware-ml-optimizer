@@ -259,6 +259,7 @@ def update_heartbeat(machine_id, hardware_profile=None, status="idle"):
             conn2.commit()
     except Exception:
         pass
+    return now
 
 def get_active_nodes(minutes=None):
     if minutes is None:
@@ -340,6 +341,7 @@ def insert_telemetry(machine_id, hardware_profile, goal, latency_range, memory_m
             now,
             now
         ))
+        report_id = cursor.lastrowid
         # Keep only the last 5000 telemetry records to prevent database bloat
         cursor.execute("""
             DELETE FROM telemetry 
@@ -350,6 +352,7 @@ def insert_telemetry(machine_id, hardware_profile, goal, latency_range, memory_m
             )
         """)
         conn.commit()
+        return {"id": report_id, "timestamp": now, "last_seen": now}
 
 def get_recent_telemetry(limit=50, offset=0):
     with get_db() as conn:
@@ -370,12 +373,14 @@ def clear_telemetry_history(range_type="all"):
         cursor = conn.cursor()
         
         if range_type == "today":
-            cursor.execute("DELETE FROM telemetry WHERE timestamp >= datetime('now', 'start of day')")
+            cursor.execute("DELETE FROM telemetry WHERE datetime(timestamp) >= datetime('now', 'start of day')")
         elif range_type == "week":
-            cursor.execute("DELETE FROM telemetry WHERE timestamp >= datetime('now', '-7 days')")
+            cursor.execute("DELETE FROM telemetry WHERE datetime(timestamp) >= datetime('now', '-7 days')")
         elif range_type == "month":
-            cursor.execute("DELETE FROM telemetry WHERE timestamp >= datetime('now', '-30 days')")
-        else:  # all
+            cursor.execute("DELETE FROM telemetry WHERE datetime(timestamp) >= datetime('now', '-30 days')")
+        elif range_type == "all":
             cursor.execute("DELETE FROM telemetry")
+        else:
+            raise ValueError(f"Unknown telemetry range: {range_type}")
             
         conn.commit()

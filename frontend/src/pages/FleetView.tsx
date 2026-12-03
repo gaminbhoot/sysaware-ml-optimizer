@@ -1,7 +1,7 @@
 import { useState, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { History, LayoutGrid, List, Trash2, Activity, Filter, RefreshCcw, BarChart2, ChevronDown, Calendar } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, getHardwareLabel } from '../lib/utils';
 import { useNotification } from '../context/NotificationContext';
 import { FleetChart } from '../components/FleetChart';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
@@ -11,6 +11,7 @@ import { FleetStatsPanel } from '../components/fleet/FleetStatsPanel';
 import { CLICommandLauncher } from '../components/fleet/CLICommandLauncher';
 import { LiveNodeCard } from '../components/fleet/LiveNodeCard';
 import { HistoryRow } from '../components/fleet/HistoryRow';
+import type { SystemProfile } from '../types';
 
 interface ConfirmConfig {
   isOpen: boolean;
@@ -29,6 +30,7 @@ export const FleetView = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showClearDropdown, setShowClearDropdown] = useState(false);
   const [statsScope, setStatsScope] = useState<'session' | 'alltime'>('session');
+  const [hardwareFilter, setHardwareFilter] = useState('');
 
   const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig>({
     isOpen: false,
@@ -42,21 +44,20 @@ export const FleetView = () => {
     history,
     isConnected,
     isRefreshing,
+    fetchError,
     fetchData,
     deleteNode,
     clearHistory
   } = useFleetStream({ addNotification });
 
-  const getScopedHistory = useCallback(() => {
-    if (statsScope === 'session') {
-      const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
-      const sessionItems = history.filter(h => new Date(h.timestamp) >= fifteenMinsAgo);
-      return sessionItems.length > 0 ? sessionItems : history.slice(0, 10);
-    }
-    return history;
-  }, [history, statsScope]);
-
-  const scopedHistory = getScopedHistory();
+  const hardwareChoices = [...new Set([...activeNodes, ...history].map(record => getHardwareLabel(record.hardware_profile)))].sort();
+  const matchesHardware = (record: { hardware_profile: SystemProfile }) =>
+    !hardwareFilter || getHardwareLabel(record.hardware_profile) === hardwareFilter;
+  const filteredHistory = history.filter(matchesHardware);
+  const filteredNodes = activeNodes.filter(matchesHardware);
+  const scopedHistory = statsScope === 'session'
+    ? filteredHistory.filter(record => Date.parse(record.timestamp) >= Date.now() - 15 * 60 * 1000)
+    : filteredHistory;
 
   const handleDeleteNode = useCallback(async (id: string) => {
     setConfirmConfig({
@@ -87,7 +88,7 @@ export const FleetView = () => {
     setConfirmConfig({
       isOpen: true,
       title: 'Clear History',
-      message: `Are you sure you want to clear historical telemetry for: ${range}? This data will be permanently deleted.`,
+      message: `Permanently delete telemetry for this period across all hardware?`,
       confirmLabel: 'Clear History',
       variant: 'danger',
       onConfirm: async () => {
@@ -134,13 +135,13 @@ export const FleetView = () => {
                 onClick={() => setStatsScope('session')}
                 className={cn("px-3 py-1.5 rounded-lg transition-all", statsScope === 'session' ? "bg-white/10 text-white font-medium shadow-md" : "text-silver/40 hover:text-silver/80")}
               >
-                Session
+                Last 15 min
               </button>
               <button 
                 onClick={() => setStatsScope('alltime')}
                 className={cn("px-3 py-1.5 rounded-lg transition-all", statsScope === 'alltime' ? "bg-white/10 text-white font-medium shadow-md" : "text-silver/40 hover:text-silver/80")}
               >
-                All-time
+                Recent history
               </button>
             </div>
 
@@ -155,14 +156,23 @@ export const FleetView = () => {
         </div>
       </div>
 
-      <FleetStatsPanel activeNodes={activeNodes} scopedHistory={scopedHistory} isConnected={isConnected} />
+      {fetchError && <p role="status" className="mb-4 text-sm text-rose-300">Fleet refresh failed. {fetchError}</p>}
+      <FleetStatsPanel activeNodes={filteredNodes} scopedHistory={scopedHistory} isConnected={isConnected} />
 
       <div className="mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex gap-4 w-full sm:w-auto items-center">
-           <div className="flex items-center gap-2 px-4 py-2 bg-white/[0.03] rounded-lg text-muted text-sm flex-1 sm:flex-none">
+           <label className="flex items-center gap-2 px-4 py-2 bg-white/[0.03] rounded-lg text-muted text-sm flex-1 sm:flex-none">
              <Filter size={14} />
-             <span className="inline">Filter by HW</span>
-           </div>
+             <select
+               aria-label="Filter by hardware"
+               className="bg-background text-white"
+               value={hardwareFilter}
+               onChange={event => setHardwareFilter(event.target.value)}
+             >
+               <option value="">All hardware</option>
+               {hardwareChoices.map(hardware => <option key={hardware} value={hardware}>{hardware}</option>)}
+             </select>
+           </label>
 
            {activeTab === 'history' && history.length > 0 && (
              <div className="relative">
@@ -238,10 +248,10 @@ export const FleetView = () => {
             className="grid grid-cols-1 lg:grid-cols-4 gap-6"
           >
             <div className={cn("grid gap-4 md:gap-6 lg:col-span-3", viewMode === 'grid' ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
-              {activeNodes.length === 0 ? (
-                <EmptyState message="No active nodes detected. Ensure your CLI or Server is running." />
+              {filteredNodes.length === 0 ? (
+                <EmptyState message={hardwareFilter ? "No active nodes match this hardware." : "No active nodes detected."} />
               ) : (
-                activeNodes.map(node => (
+                filteredNodes.map(node => (
                   <LiveNodeCard key={node.machine_id} node={node} onDelete={() => handleDeleteNode(node.machine_id)} />
                 ))
               )}
@@ -259,7 +269,7 @@ export const FleetView = () => {
             exit={{ opacity: 0, y: -10 }}
             className="w-full overflow-hidden"
           >
-            <FleetChart data={history} />
+            <FleetChart data={filteredHistory} />
           </motion.div>
         ) : (
           <motion.div 
@@ -269,10 +279,10 @@ export const FleetView = () => {
             exit={{ opacity: 0, y: -10 }}
             className="space-y-4"
           >
-            {history.length === 0 ? (
-              <EmptyState message="No historical telemetry found. Run an optimization to see results here." />
+            {filteredHistory.length === 0 ? (
+              <EmptyState message={hardwareFilter ? "No telemetry matches this hardware." : "No historical telemetry found. Run an optimization to see results here."} />
             ) : (
-              history.map((record, i) => (
+              filteredHistory.map((record, i) => (
                 <HistoryRow key={`${record.machine_id}-${record.timestamp}-${i}`} record={record} />
               ))
             )}

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Zap, Cpu } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, getHardwareLabel } from '../lib/utils';
 import type { SystemProfile } from '../types';
 
 export interface TelemetryData {
@@ -21,7 +21,7 @@ interface FleetChartProps {
 export const FleetChart = ({ data }: FleetChartProps) => {
   // Group telemetry by hardware profile and find the maximum token speed for each
   const hardwareSpeeds = data.reduce((acc, record) => {
-    const hwKey = record.hardware_profile.dgpu_name || record.hardware_profile.cpu || 'Unknown';
+    const hwKey = getHardwareLabel(record.hardware_profile);
     const speed = record.decode_tokens_per_sec || 0;
     
     if (!acc[hwKey] || speed > acc[hwKey]) {

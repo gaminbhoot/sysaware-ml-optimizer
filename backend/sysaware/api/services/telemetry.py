@@ -4,7 +4,7 @@ from sysaware.infrastructure.broker import broker
 
 async def ingest_telemetry(machine_id: str, hardware_profile: dict, goal: str, latency_range: list[float], memory_mb: float, model_hash: str, decode_tokens_per_sec: float | None, prefill_latency_ms: float | None, raw_report: dict) -> dict:
     """Save client telemetry report to DB and publish event."""
-    await anyio.to_thread.run_sync(
+    record = await anyio.to_thread.run_sync(
         store.insert_telemetry,
         machine_id,
         hardware_profile,
@@ -17,7 +17,7 @@ async def ingest_telemetry(machine_id: str, hardware_profile: dict, goal: str, l
     )
     await broker.publish({
         "type": "telemetry",
-        "data": raw_report
+        "data": {**raw_report, **record}
     })
     return {"status": "success"}
 
@@ -72,7 +72,16 @@ async def reject_node_join(machine_id: str) -> dict:
 
 async def update_heartbeat(machine_id: str, hardware_profile: dict | None, status: str) -> dict:
     """Record heartbeat ping from fleet node."""
-    await anyio.to_thread.run_sync(store.update_heartbeat, machine_id, hardware_profile, status)
+    last_seen = await anyio.to_thread.run_sync(store.update_heartbeat, machine_id, hardware_profile, status)
+    await broker.publish({
+        "type": "heartbeat",
+        "data": {
+            "machine_id": machine_id,
+            "hardware_profile": hardware_profile,
+            "status": status,
+            "last_seen": last_seen,
+        },
+    })
     return {"status": "success"}
 
 async def get_blacklist() -> dict:

@@ -45,7 +45,7 @@ export const FleetStatsPanel = memo(({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mb-8">
         <StatsCard
           label="Active Nodes"
-          value={`${activeNodes.filter(n => n.status === 'active' || n.status === 'benchmarking').length} / ${activeNodes.length} Online`}
+          value={`${activeNodes.length} online`}
           icon={Server}
           color={activeNodes.length > 0 ? "text-emerald" : "text-muted"}
         />

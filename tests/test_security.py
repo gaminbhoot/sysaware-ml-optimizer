@@ -49,6 +49,9 @@ def test_admin_endpoints_require_admin_key(auth_client, monkeypatch):
     import sysaware.api.config as config
     monkeypatch.setattr(server, "SYSAWARE_ADMIN_KEY", "admin_secret_key")
     monkeypatch.setattr(config, "SYSAWARE_ADMIN_KEY", "admin_secret_key")
+
+    response = auth_client.get("/api/telemetry/history", headers={"X-API-Key": "test_secret_key"})
+    assert response.status_code == 200
     # Enforce separate admin key
     
     # Try calling admin endpoint with regular api key: should get 403 Forbidden
@@ -59,6 +62,12 @@ def test_admin_endpoints_require_admin_key(auth_client, monkeypatch):
     # Try with admin key: should succeed (since db clear is mockable/runnable)
     response = auth_client.delete("/api/telemetry/history", headers={"X-API-Key": "admin_secret_key"})
     assert response.status_code == 200
+
+    response = auth_client.delete(
+        "/api/telemetry/history?range_type=invalid",
+        headers={"X-API-Key": "admin_secret_key"},
+    )
+    assert response.status_code == 422
 
 def test_model_path_confinement():
     client = TestClient(app)

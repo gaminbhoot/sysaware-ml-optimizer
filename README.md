@@ -116,6 +116,7 @@ If discovery finds a server but `401 API key mismatch` is logged, set `SYSAWARE_
 #### Browser — open the Fleet dashboard
 
 * **LAN:** `http://<SERVER-LAN-IP>:8000/fleet` — FastAPI serves the built frontend (`frontend/dist`) on the same origin as the API. This is the supported LAN URL.
+* Use the sidebar's API key control when the server requires authentication. A regular key can read Fleet history. Removing nodes or clearing history requires the admin key.
 * **Local dev:** `http://localhost:5173` (Vite, `host 0.0.0.0`, `proxy /api → localhost:8000`). Do not open a Vite URL from a different machine — the Vite proxy points to its own `localhost:8000` and will not reach the hub.
 
 #### CORS

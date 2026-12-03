@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { SystemProfile } from '../types';
 
 /**
  * Utility function to merge tailwind classes safely.
@@ -7,4 +8,11 @@ import { twMerge } from 'tailwind-merge';
  */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+export function getHardwareLabel(profile?: Partial<SystemProfile> | null) {
+  const gpu = [profile?.dgpu_name, profile?.gpu_name, profile?.igpu_name].find(
+    name => name && name !== 'None',
+  );
+  return gpu || profile?.cpu || profile?.cpu_name || 'Unknown hardware';
 }

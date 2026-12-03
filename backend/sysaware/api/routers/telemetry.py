@@ -1,5 +1,6 @@
 import time
 import secrets
+from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
@@ -60,7 +61,7 @@ async def get_telemetry_history(limit: int = 50, offset: int = 0):
         handle_api_exception(e)
 
 @router.delete("/telemetry/history")
-async def clear_telemetry(range_type: str = "all"):
+async def clear_telemetry(range_type: Literal["today", "week", "month", "all"] = "all"):
     try:
         return await telemetry_svc.clear_telemetry(range_type)
     except Exception as e:

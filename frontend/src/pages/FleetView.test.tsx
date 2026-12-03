@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FleetView } from './FleetView';
 import { MemoryRouter } from 'react-router-dom';
@@ -39,7 +39,7 @@ describe('FleetView Robustness', () => {
     expect(screen.getByRole('heading', { name: /Fleet Status/i })).toBeInTheDocument();
     
     await waitFor(() => {
-      expect(screen.getByText('No active nodes detected. Ensure your CLI or Server is running.')).toBeInTheDocument();
+      expect(screen.getByText('No active nodes detected.')).toBeInTheDocument();
     });
   });
 
@@ -65,6 +65,12 @@ describe('FleetView Robustness', () => {
         hardware_profile: { cpu: 'Intel i7', ram_gb: 32 },
         status: 'benchmarking',
         last_seen: new Date().toISOString()
+      },
+      {
+        machine_id: 'other_machine_linux',
+        hardware_profile: { cpu: 'Apple M3' },
+        status: 'idle',
+        last_seen: new Date().toISOString()
       }
     ];
 
@@ -81,9 +87,14 @@ describe('FleetView Robustness', () => {
 
     await waitFor(() => {
       expect(screen.getByText('test')).toBeInTheDocument(); // Machine ID split
-      expect(screen.getByText('Intel i7')).toBeInTheDocument();
       expect(screen.getByText('benchmarking')).toBeInTheDocument();
     });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter by hardware' }), {
+      target: { value: 'Apple M3' },
+    });
+    expect(screen.queryByRole('heading', { name: 'test' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'other' })).toBeInTheDocument();
   });
 
   it('handles malformed API response gracefully', async () => {
@@ -103,7 +114,7 @@ describe('FleetView Robustness', () => {
     });
     
     // Should not crash and show empty state
-    expect(screen.getByText('No active nodes detected. Ensure your CLI or Server is running.')).toBeInTheDocument();
+    expect(screen.getByText('No active nodes detected.')).toBeInTheDocument();
   });
 
   it('refreshes active nodes when a join request SSE message is received', async () => {
@@ -145,7 +156,7 @@ describe('FleetView Robustness', () => {
 
     await waitFor(() => {
       expect(screen.getByText('new')).toBeInTheDocument();
-      expect(screen.getByText('Apple M3')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Apple M3' })).toBeInTheDocument();
     });
     expect(screen.queryByText('Join Request')).not.toBeInTheDocument();
   });

@@ -116,7 +116,6 @@ ADMIN_ROUTES = [
     "/api/fleet/join/approve",
     "/api/fleet/join/reject",
     "/api/fleet/node",  # delete node
-    "/api/telemetry/history",
     "/api/telemetry/blacklist"
 ]
 
@@ -192,7 +191,9 @@ async def security_middleware(request: Request, call_next):
                     )
                 
                 # If it is an admin route, check admin key
-                is_admin_route = any(path.startswith(r) for r in ADMIN_ROUTES)
+                is_admin_route = any(path.startswith(r) for r in ADMIN_ROUTES) or (
+                    path == "/api/telemetry/history" and request.method == "DELETE"
+                )
                 if is_admin_route:
                     if not provided_key or not sysaware_admin_key or provided_key != sysaware_admin_key:
                         return JSONResponse(
