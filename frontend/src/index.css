@@ -2,8 +2,7 @@
 
 @font-face {
   font-family: 'Nistha';
-  src: url('/fonts/nistha.woff2') format('woff2'),
-       url('/fonts/nistha.ttf') format('truetype');
+  src: url('/fonts/nistha.ttf') format('truetype');
   font-weight: normal;
   font-style: normal;
   font-display: swap;

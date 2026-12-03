@@ -1,51 +1,24 @@
 import sqlite3
 import json
 import os
-import shutil
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path
+from sysaware.api import config
 
 def _resolve_db_path() -> str:
     env_path = os.getenv("SYSAWARE_DB_PATH")
     if env_path:
-        return os.path.normpath(env_path)
-    try:
-        from sysaware.api.config import PROJECT_ROOT
-        return str(PROJECT_ROOT / "data" / "telemetry.db")
-    except Exception:
-        return os.path.normpath(os.path.join(os.path.dirname(__file__), "../../data/telemetry.db"))
+        return os.path.abspath(env_path)
+
+    default = config.PROJECT_ROOT / "data" / "telemetry.db"
+    legacy = config.PROJECT_ROOT / "backend" / "data" / "telemetry.db"
+    if (not default.exists() or default.stat().st_size == 0) and legacy.is_file() and legacy.stat().st_size > 0:
+        # Keep using the existing SQLite file so committed WAL data stays available.
+        return str(legacy)
+    return str(default)
 
 DB_PATH = _resolve_db_path()
-
-def _legacy_db_path() -> str | None:
-    p = os.path.normpath(os.path.join(os.path.dirname(__file__), "../../data/telemetry.db"))
-    if os.path.abspath(p) == os.path.abspath(DB_PATH):
-        return None
-    return p
-
-def _migrate_legacy_db_if_needed():
-    legacy = _legacy_db_path()
-    if not legacy:
-        return
-    try:
-        if os.path.exists(legacy) and os.path.getsize(legacy) > 0:
-            if not os.path.exists(DB_PATH) or os.path.getsize(DB_PATH) == 0:
-                os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-                shutil.copy2(legacy, DB_PATH)
-        # Ensure single authoritative DB: if legacy exists as file (not symlink) and differs from DB_PATH, replace with symlink
-        if os.path.exists(legacy) and not os.path.islink(legacy):
-            try:
-                # Only symlink if both files exist and have same size/content or DB_PATH is authoritative
-                if os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) > 0:
-                    # Remove stale duplicate and symlink to authoritative
-                    os.remove(legacy)
-                    rel = os.path.relpath(DB_PATH, os.path.dirname(legacy))
-                    os.symlink(rel, legacy)
-            except Exception:
-                pass
-    except Exception:
-        pass
 
 def get_db_diagnostics() -> dict:
     exists = os.path.exists(DB_PATH)
@@ -80,7 +53,6 @@ def get_db_diagnostics() -> dict:
 @contextmanager
 def get_db():
     """Context manager for database connections with performance optimizations."""
-    _migrate_legacy_db_if_needed()
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=20)
     conn.row_factory = sqlite3.Row
@@ -93,7 +65,6 @@ def get_db():
         conn.close()
 
 def init_db():
-    _migrate_legacy_db_if_needed()
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("""

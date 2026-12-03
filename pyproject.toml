@@ -28,6 +28,7 @@ dependencies = [
     "pandas",
     "scikit-learn",
     "httpx",
+    "python-multipart>=0.0.33",
 ]
 
 [project.scripts]

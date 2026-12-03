@@ -9,11 +9,26 @@ os.environ["ENV"] = "test"
 os.environ["SYSAWARE_ENV"] = "test"
 os.environ["SYSAWARE_API_KEY"] = "test_key"
 os.environ["SYSAWARE_ADMIN_KEY"] = "admin_test_key"
+os.environ["SYSAWARE_DISABLE_AUTH"] = "false"
 
 @pytest.fixture(scope="session", autouse=True)
-def init_test_db():
-    from sysaware.infrastructure.store import init_db
-    init_db()
+def init_test_db(tmp_path_factory):
+    from sysaware.infrastructure import store
+
+    db_path = str(tmp_path_factory.mktemp("sysaware-db") / "telemetry.db")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SYSAWARE_DB_PATH", db_path)
+        patch.setattr(store, "DB_PATH", db_path)
+        store.init_db()
+        yield
+
+
+@pytest.fixture
+def model_checkpoint(tmp_path, monkeypatch):
+    from sysaware.infrastructure import model_loader
+
+    monkeypatch.setattr(model_loader, "ALLOWED_MODEL_DIRS", [str(tmp_path)])
+    return tmp_path / "model.pt"
 
 # Patch TestClient to automatically add X-API-Key header in test environment
 original_request = TestClient.request

@@ -59,7 +59,7 @@ sysaware-ml-optimizer/
 
 ## 🚀 Quickstart
 
-Ensure you have **Python 3.11+** and **Node.js 18+** installed.
+Use **Python 3.11+** and **Node.js 20.19+ on the 20.x line or 22.12+**.
 
 ### 1. Initialize the Backend
 The server handles diagnostics, proxied chat, and telemetry.
@@ -96,7 +96,7 @@ SYSAWARE_BIND=0.0.0.0 SYSAWARE_API_KEY=dev_key SYSAWARE_ADMIN_KEY=dev_key python
 # Logs: DB ready: path=.../data/telemetry.db  and  Discovery beacon: 192.168.1.10 -> 192.168.1.255:8001
 ```
 
-* `data/telemetry.db` is the single authoritative Fleet database (migrated from `backend/data/telemetry.db` if present).
+* Fleet uses `data/telemetry.db` by default. If that file is missing or empty, an existing non-empty `backend/data/telemetry.db` stays in use. Set `SYSAWARE_DB_PATH` to select a specific database.
 * Diagnostics: `GET http://<SERVER-LAN-IP>:8000/api/health/db` → `{db_path, tables, fleet_count}`.
 * Liveness: nodes stay active for `SYSAWARE_FLEET_LIVENESS_MIN` minutes (default `5`, heartbeat every `30s`).
 
@@ -128,7 +128,7 @@ SYSAWARE_CORS_ORIGINS=http://192.168.1.10:8000,http://192.168.1.10:5173,http://l
 
 #### Troubleshooting LAN
 
-* `GET /api/fleet/active` returns `500 no such table` → delete `data/telemetry.db` (0 B) or restart server to trigger migration from `backend/data/telemetry.db`.
+* If `GET /api/fleet/active` returns `500 no such table`, check the startup log or `/api/health/db` for the database path and restart the server to initialize the schema.
 * `Discovery: Could not bind to UDP 8001` → firewall/VPN blocks broadcast — use `--server` explicitly.
 * `Fleet API Degraded` banner in UI → backend `500`, last known fleet retained (check `GET /api/health/db`).
 

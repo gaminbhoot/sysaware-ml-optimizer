@@ -25,7 +25,7 @@ if _env_path.exists():
                     val = val.strip()
                     if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
                         val = val[1:-1]
-                    os.environ[key.strip()] = val
+                    os.environ.setdefault(key.strip(), val)
 
 # --- Environment Configurations ---
 ENV = os.getenv("ENV") or os.getenv("SYSAWARE_ENV") or "development"

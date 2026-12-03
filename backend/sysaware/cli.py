@@ -32,7 +32,7 @@ if _env_path.exists():
                     val = val.strip()
                     if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
                         val = val[1:-1]
-                    os.environ[key.strip()] = val
+                    os.environ.setdefault(key.strip(), val)
 
 from .core.contracts import GOALS
 from .core.estimator import estimate_performance
