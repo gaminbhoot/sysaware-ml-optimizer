@@ -1,15 +1,10 @@
 import { motion } from 'framer-motion';
-import { Stethoscope, Search, Zap, RefreshCcw, Info, ShieldAlert, BarChart3 } from 'lucide-react';
+import { Stethoscope, Search, Zap, RefreshCcw, Info } from 'lucide-react';
 import { cn } from '../lib/utils';
+import type { DiagnosticFinding, ModelAnalysis } from '../types';
 
-const DiagnosticFinding = ({ finding }: { finding: any }) => {
-  const iconMap: any = {
-    dtype_inefficiency: <Zap className="text-yellow-400" size={16} />,
-    dead_neurons: <ShieldAlert className="text-blue-400" size={16} />,
-    quantization_headroom: <BarChart3 className="text-emerald-400" size={16} />
-  };
-
-  const severityStyles: any = {
+const DiagnosticFindingCard = ({ finding }: { finding: DiagnosticFinding }) => {
+  const severityStyles: Record<string, string> = {
     warning: "border-yellow-500/20 bg-yellow-500/5 text-yellow-200",
     info: "border-blue-500/20 bg-blue-500/5 text-blue-200",
     success: "border-emerald-500/20 bg-emerald-500/5 text-emerald-200",
@@ -22,10 +17,10 @@ const DiagnosticFinding = ({ finding }: { finding: any }) => {
       animate={{ opacity: 1, x: 0 }}
       className={cn("p-4 rounded-xl border flex gap-4 items-start mb-3", severityStyles[finding.severity] || severityStyles.info)}
     >
-      <div className="mt-1">{iconMap[finding.type] || <Info size={16} />}</div>
+      <div className="mt-1"><Info size={16} /></div>
       <div className="flex-1">
-        <div className="font-mono text-[10px] uppercase tracking-wider mb-1 font-bold text-white">{finding.name || finding.type}</div>
-        <p className="text-xs opacity-75 font-light leading-relaxed">{finding.description}</p>
+        <div className="font-mono text-[10px] uppercase tracking-wider mb-1 font-bold text-white">{finding.type.replaceAll('_', ' ')}</div>
+        <p className="text-xs opacity-75 font-light leading-relaxed">{finding.message}</p>
         {finding.impact && (
           <div className="mt-2 text-[10px] font-mono opacity-50 flex items-center gap-1.5">
             <span className="text-emerald">Impact:</span> {finding.impact}
@@ -37,9 +32,9 @@ const DiagnosticFinding = ({ finding }: { finding: any }) => {
 };
 
 interface DiagnoseTabProps {
-  modelAnalysis: any;
+  modelAnalysis: ModelAnalysis | null;
   isDiagnosing: boolean;
-  diagnosticFindings: any[];
+  diagnosticFindings: DiagnosticFinding[] | null;
   runDiagnostics: () => Promise<void>;
 }
 
@@ -51,18 +46,18 @@ export const DiagnoseTab = ({
 }: DiagnoseTabProps) => {
   return (
     <div className="glass-card p-10 relative overflow-hidden">
-      {!modelAnalysis ? (
+      {!modelAnalysis || modelAnalysis.is_external ? (
         <div className="py-20 flex flex-col items-center text-center">
           <Stethoscope size={48} className="text-white/10 mb-6" />
           <h3 className="text-xl font-light mb-2">No Model Loaded</h3>
-          <p className="text-sm text-white/30 max-w-sm">Load a model in the Inspect tab first to run architectural diagnostics.</p>
+          <p className="text-sm text-white/30 max-w-sm">Inspect a local checkpoint to scan its weights.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-8">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h3 className="text-2xl font-light mb-2">Model Diagnostic</h3>
-              <p className="text-sm text-white/30">Deep scan for dtype inefficiencies, dead layers, and quantization headroom.</p>
+              <p className="text-sm text-white/30">Inspect model weights for float32 parameters.</p>
             </div>
             <button
               onClick={runDiagnostics}
@@ -87,12 +82,14 @@ export const DiagnoseTab = ({
                 </motion.div>
                 <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-emerald/60">Scanning Layers...</div>
               </div>
-            ) : diagnosticFindings.length > 0 ? (
+            ) : diagnosticFindings ? (
               <div className="flex flex-col">
                 <div className="flex items-center gap-2 mb-8 text-[10px] font-mono uppercase tracking-[0.2em] text-white/40">
                   <Search size={14} /> Scan Results for {modelAnalysis.model_name}
                 </div>
-                {diagnosticFindings.map((f, i) => <DiagnosticFinding key={i} finding={f} />)}
+                {diagnosticFindings.length === 0
+                  ? <p className="text-sm text-white/60">No float32 parameters detected.</p>
+                  : diagnosticFindings.map(finding => <DiagnosticFindingCard key={finding.type} finding={finding} />)}
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-full py-12 text-white/10">

@@ -1,9 +1,9 @@
 /**
  * Utility function to read server-sent events (SSE) stream with proper chunk buffering.
  */
-export async function readSSEStream(
+export async function readSSEStream<T>(
   response: Response,
-  onData: (data: any) => void,
+  onData: (data: T) => void,
   signal?: AbortSignal
 ): Promise<void> {
   const reader = response.body?.getReader();
@@ -28,15 +28,20 @@ export async function readSSEStream(
       for (const line of lines) {
         const trimmed = line.trim();
         if (trimmed.startsWith('data: ')) {
+          let data: T;
           try {
-            const data = JSON.parse(trimmed.slice(6));
-            onData(data);
+            data = JSON.parse(trimmed.slice(6));
           } catch (e) {
-            console.error('Failed to parse SSE data:', e, 'Line was:', trimmed);
+            console.error('Failed to parse SSE data:', e);
+            continue;
           }
+          onData(data);
         }
       }
     }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
   } finally {
     reader.releaseLock();
   }

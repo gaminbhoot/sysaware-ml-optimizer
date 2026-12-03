@@ -1,56 +1,42 @@
+from collections.abc import Iterator, Mapping
 from typing import Any, Generator
+
 try:
     import torch
 except ImportError:
     torch = None
-from .logging_utils import get_logger
 
-logger = get_logger("sysaware.diagnostic")
+def _iter_weight_values(value: Any) -> Iterator[Any]:
+    if isinstance(value, Mapping):
+        for child in value.values():
+            yield from _iter_weight_values(child)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            yield from _iter_weight_values(child)
+    else:
+        yield value
+
 
 def diagnostic_generator(model: Any) -> Generator[dict[str, Any], None, None]:
-    """Analyzes a model for architectural and data-type inefficiencies."""
+    """Inspect model parameters for float32 weights."""
     yield {"status": "analyzing", "message": "Analyzing data type efficiency..."}
     
     findings = []
-    
-    # 1. DType Inefficiency
-    has_fp32 = False
-    if torch is not None:
-        if hasattr(model, "parameters"):
-            for param in model.parameters():
-                if param.dtype == torch.float32:
-                    has_fp32 = True
-                    break
-        elif isinstance(model, dict):
-            for val in model.values():
-                if hasattr(val, "dtype") and val.dtype == torch.float32:
-                    has_fp32 = True
-                    break
-    
-    if has_fp32:
+
+    if isinstance(model, Mapping):
+        for key in ("state_dict", "model_state_dict"):
+            state = model.get(key)
+            if isinstance(state, Mapping):
+                model = state
+                break
+
+    weights = model.parameters() if hasattr(model, "parameters") else _iter_weight_values(model)
+    if torch is not None and any(getattr(weight, "dtype", None) == torch.float32 for weight in weights):
         findings.append({
             "type": "dtype_inefficiency",
             "severity": "warning",
-            "message": "Model contains float32 parameters. Consider converting to float16/bfloat16 for 2x memory reduction and faster inference.",
+            "message": "Model contains float32 parameters. Converting compatible weights to float16 or bfloat16 halves their storage requirements.",
             "impact": "High"
         })
-    
-    # 2. Dead Neurons (Simulated for now)
-    yield {"status": "analyzing", "message": "Scanning for dead neurons and near-zero weights..."}
-    findings.append({
-        "type": "dead_neurons",
-        "severity": "info",
-        "message": "No significant dead weight patterns detected in the primary layers.",
-        "impact": "Low"
-    })
-    
-    # 3. Quantization Headroom (Simulated for now)
-    yield {"status": "analyzing", "message": "Estimating quantization headroom..."}
-    findings.append({
-        "type": "quantization_headroom",
-        "severity": "success",
-        "message": "Weight distribution suggests high tolerance for 4-bit or 6-bit quantization (GGUF/EXL2).",
-        "impact": "Medium"
-    })
     
     yield {"status": "complete", "findings": findings}

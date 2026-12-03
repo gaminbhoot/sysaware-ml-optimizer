@@ -11,16 +11,10 @@ SysAware ML Optimizer has evolved from a single-machine profiling engine into a 
 SysAware now orchestrates two distinct optimization journeys:
 
 ### 🛠️ Path A: Model Diagnostic (Custom Models)
-Designed for researchers and fine-tuners working with raw checkpoints (`.pt`, `.safetensors`).
-*   **Deep Architectural Scan**: Identifies `dtype` inefficiencies (FP32 where FP16 suffices) and disproportional parameter distribution.
-*   **Health Mapping**: Detects "dead neurons" from near-zero activations and calculates weight-redundancy across layers.
-*   **Quantization Headroom**: Predicts the maximum quantization threshold (e.g., 4-bit vs 8-bit) before significant accuracy degradation.
+The dtype scan flags float32 parameters in raw checkpoints (`.pt`, `.safetensors`) so you can evaluate whether lower-precision weights are appropriate.
 
-### ⚙️ Path B: Parameter Tuner (Pre-built Models)
-Designed for users running models via runtime backends like **LM Studio**, **Ollama**, or **OLX**.
-*   **VRAM Split Optimization**: Calculates the mathematically optimal GPU/CPU layer split based on available VRAM headroom.
-*   **Context Bound Discovery**: Empirically derives the exact maximum context length your hardware can sustain without spilling to RAM.
-*   **Concurrency Benchmarking**: Identifies the "throughput ceiling" by stress-testing the model under multiple parallel requests.
+### ⚙️ Path B: Runtime Benchmark
+Sync a loaded LM Studio or Ollama model in Model Hub. The Tuner measures aggregate output tokens per second for one request and two concurrent requests at the runtime's current settings.
 
 ---
 

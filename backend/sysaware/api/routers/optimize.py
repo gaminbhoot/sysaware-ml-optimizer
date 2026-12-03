@@ -1,4 +1,5 @@
 import json
+from contextlib import aclosing
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
@@ -12,6 +13,7 @@ from ..schemas import (
 )
 from ..helpers import (
     validate_model_path_and_load,
+    validate_host_and_port,
     handle_api_exception,
 )
 from ..middleware import model_concurrency
@@ -99,21 +101,33 @@ async def diagnose_custom_stream(req: DiagnosticRequest):
 
 @router.post("/tune/runtime/stream")
 async def tune_runtime_stream(req: RuntimeTuneRequest):
-    try:
-        async def event_generator():
-            is_production = getattr(config, "IS_PRODUCTION", False)
-            timeout = getattr(config, "RUNNER_TUNE_STREAM_TIMEOUT", config.RUNNER_TUNE_STREAM_TIMEOUT)
-            async for update in optimize_svc.tune_runtime_stream(req.model_id, req.source, req.system_profile, timeout):
-                if isinstance(update, dict) and "detail" in update and update.get("status") == "error":
-                    detail = update["detail"]
-                    if is_production and "timed out" not in detail:
-                        detail = "An error occurred during runtime tuning"
-                    yield f"data: {json.dumps({'status': 'error', 'detail': detail})}\n\n"
-                else:
+    source = req.source.lower().replace(" ", "")
+    if source == "lms":
+        source = "lmstudio"
+    if source not in {"lmstudio", "ollama", "local"}:
+        raise HTTPException(status_code=400, detail="Select LM Studio or Ollama to run a runtime benchmark.")
+    port = req.port if req.port is not None else (11434 if source == "ollama" else 1234)
+    validate_host_and_port(req.host, port)
+    if not await model_concurrency.acquire():
+        raise HTTPException(status_code=503, detail="Server is busy. Max concurrent model tasks reached.")
+
+    async def event_generator():
+        updates = optimize_svc.tune_runtime_stream(
+            req.model_id, source, req.system_profile, config.RUNNER_TUNE_STREAM_TIMEOUT, req.host, port
+        )
+        try:
+            async with aclosing(updates):
+                async for update in updates:
+                    if (
+                        config.IS_PRODUCTION and update.get("status") == "error"
+                        and "timed out" not in update["detail"]
+                        and update.get("code") != "runtime_unavailable"
+                    ):
+                        update = {"status": "error", "detail": "An error occurred during runtime tuning"}
                     yield f"data: {json.dumps(update)}\n\n"
-        return StreamingResponse(event_generator(), media_type="text/event-stream")
-    except Exception as e:
-        handle_api_exception(e)
+        finally:
+            await model_concurrency.release()
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @router.post("/estimate/inference", deprecated=True)
 async def estimate_inference(req: InferenceEstimateRequest):

@@ -40,7 +40,7 @@ export const ModelAnalysis = () => {
     diagnosticFindings,
     isRuntimeTuning,
     runtimeTuningProgress,
-    optimalRuntimeConfig,
+    runtimeSamples,
     unsafeLoad,
     setUnsafeLoad,
     analyzeModel,
@@ -73,7 +73,7 @@ export const ModelAnalysis = () => {
               Model <span className="text-white/20 italic">Hub</span>
             </h1>
             <p className="text-luxury-subheading text-white/40 max-w-2xl">
-              Central orchestration for deep diagnostics and runtime parameter tuning.
+              Inspect model weights and benchmark local inference runtimes.
             </p>
           </div>
 
@@ -192,7 +192,7 @@ export const ModelAnalysis = () => {
                     modelAnalysis={modelAnalysis}
                     isRuntimeTuning={isRuntimeTuning}
                     runtimeTuningProgress={runtimeTuningProgress}
-                    optimalRuntimeConfig={optimalRuntimeConfig}
+                    runtimeSamples={runtimeSamples}
                     runRuntimeTuner={runRuntimeTuner}
                   />
                 </motion.div>

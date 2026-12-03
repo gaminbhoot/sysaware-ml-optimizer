@@ -1,3 +1,5 @@
+from contextlib import aclosing
+
 import anyio
 from ...core import estimator as est
 from ...core import strategy_engine as se
@@ -38,11 +40,16 @@ async def diagnose_stream(model_path: str, unsafe_load: bool, timeout: int):
     async for update in run_generator_in_process(timeout, "diagnose_worker", args):
         yield update
 
-async def tune_runtime_stream(model_id: str, source: str, system_profile: dict, timeout: int):
+async def tune_runtime_stream(model_id: str, source: str, system_profile: dict, timeout: int, host: str, port: int):
     """Yield updates from runtime-specific optimization process."""
-    args = (model_id, source, system_profile)
-    async for update in run_generator_in_process(timeout, "tune_runtime_worker", args):
-        yield update
+    updates = (
+        run_generator_in_process(timeout, "tune_runtime_worker", (model_id, source, system_profile))
+        if source == "local"
+        else run_generator_in_process(timeout, "benchmark_runtime_worker", (model_id, source, host, port))
+    )
+    async with aclosing(updates):
+        async for update in updates:
+            yield update
 
 async def estimate_inference(hardware_specs: dict, model_metadata: dict) -> dict:
     """Predict inference speed based on hardware specifications and model configuration."""

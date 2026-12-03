@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import type { ReactNode, Dispatch, SetStateAction } from "react";
-import type { SystemProfile, ModelAnalysis, Strategy } from "../types";
+import type { SystemProfile, ModelAnalysis, Strategy, DiagnosticFinding, RuntimeBenchmarkSample, RuntimeTuningProgress, Runtime } from "../types";
 
 interface StoreState {
   systemProfile: SystemProfile | null;
@@ -17,6 +17,8 @@ interface StoreState {
   setLmStudioHost: Dispatch<SetStateAction<string>>;
   lmStudioPort: number;
   setLmStudioPort: Dispatch<SetStateAction<number>>;
+  selectedClient: Runtime;
+  setSelectedClient: Dispatch<SetStateAction<Runtime>>;
   // Live Tuning State
   isTuning: boolean;
   setIsTuning: Dispatch<SetStateAction<boolean>>;
@@ -29,15 +31,15 @@ interface StoreState {
   // Path A: Diagnostic State
   isDiagnosing: boolean;
   setIsDiagnosing: Dispatch<SetStateAction<boolean>>;
-  diagnosticFindings: any[];
-  setDiagnosticFindings: Dispatch<SetStateAction<any[]>>;
+  diagnosticFindings: DiagnosticFinding[] | null;
+  setDiagnosticFindings: Dispatch<SetStateAction<DiagnosticFinding[] | null>>;
   // Path B: Runtime Tuner State
   isRuntimeTuning: boolean;
   setIsRuntimeTuning: Dispatch<SetStateAction<boolean>>;
-  runtimeTuningProgress: any[];
-  setRuntimeTuningProgress: Dispatch<SetStateAction<any[]>>;
-  optimalRuntimeConfig: any;
-  setOptimalRuntimeConfig: Dispatch<SetStateAction<any>>;
+  runtimeTuningProgress: RuntimeTuningProgress[];
+  setRuntimeTuningProgress: Dispatch<SetStateAction<RuntimeTuningProgress[]>>;
+  runtimeSamples: RuntimeBenchmarkSample[];
+  setRuntimeSamples: Dispatch<SetStateAction<RuntimeBenchmarkSample[]>>;
   availableModels: ModelAnalysis[];
   setAvailableModels: Dispatch<SetStateAction<ModelAnalysis[]>>;
 }
@@ -52,6 +54,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
   const [goal, setGoal] = useState("latency");
   const [lmStudioHost, setLmStudioHost] = useState("127.0.0.1");
   const [lmStudioPort, setLmStudioPort] = useState(1234);
+  const [selectedClient, setSelectedClient] = useState<Runtime>('lmstudio');
   
   // Live Tuning
   const [isTuning, setIsTuning] = useState(false);
@@ -61,12 +64,12 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
 
   // Path A
   const [isDiagnosing, setIsDiagnosing] = useState(false);
-  const [diagnosticFindings, setDiagnosticFindings] = useState<any[]>([]);
+  const [diagnosticFindings, setDiagnosticFindings] = useState<DiagnosticFinding[] | null>(null);
 
   // Path B
   const [isRuntimeTuning, setIsRuntimeTuning] = useState(false);
-  const [runtimeTuningProgress, setRuntimeTuningProgress] = useState<any[]>([]);
-  const [optimalRuntimeConfig, setOptimalRuntimeConfig] = useState<any>(null);
+  const [runtimeTuningProgress, setRuntimeTuningProgress] = useState<RuntimeTuningProgress[]>([]);
+  const [runtimeSamples, setRuntimeSamples] = useState<RuntimeBenchmarkSample[]>([]);
 
   const [availableModels, setAvailableModels] = useState<ModelAnalysis[]>([]);
 
@@ -79,6 +82,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       goal, setGoal,
       lmStudioHost, setLmStudioHost,
       lmStudioPort, setLmStudioPort,
+      selectedClient, setSelectedClient,
       isTuning, setIsTuning,
       tuningProgress, setTuningProgress,
       tuningCandidates, setTuningCandidates,
@@ -87,7 +91,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       diagnosticFindings, setDiagnosticFindings,
       isRuntimeTuning, setIsRuntimeTuning,
       runtimeTuningProgress, setRuntimeTuningProgress,
-      optimalRuntimeConfig, setOptimalRuntimeConfig,
+      runtimeSamples, setRuntimeSamples,
       availableModels, setAvailableModels
     }}>
       {children}

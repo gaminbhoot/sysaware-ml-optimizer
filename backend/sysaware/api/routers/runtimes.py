@@ -64,7 +64,7 @@ async def load_lmstudio_model(req: ModelLoadRequest):
         if success:
             return {"status": "success"}
         else:
-            raise HTTPException(status_code=505, detail="Failed to load model in LM Studio")
+            raise HTTPException(status_code=502, detail="Failed to load model in LM Studio")
     except Exception as e:
         handle_api_exception(e)
 
@@ -76,7 +76,7 @@ async def unload_lmstudio_model(req: UnloadRequest):
         if success:
             return {"status": "success"}
         else:
-            raise HTTPException(status_code=505, detail="Failed to unload model in LM Studio")
+            raise HTTPException(status_code=502, detail="Failed to unload model in LM Studio")
     except Exception as e:
         handle_api_exception(e)
 
@@ -115,7 +115,7 @@ async def load_ollama_model(req: OllamaLoadRequest):
         if success:
             return {"status": "success"}
         else:
-            raise HTTPException(status_code=505, detail="Failed to load model in Ollama")
+            raise HTTPException(status_code=502, detail="Failed to load model in Ollama")
     except Exception as e:
         handle_api_exception(e)
 
@@ -127,7 +127,7 @@ async def unload_ollama_model(req: OllamaUnloadRequest):
         if success:
             return {"status": "success"}
         else:
-            raise HTTPException(status_code=505, detail="Failed to unload model in Ollama")
+            raise HTTPException(status_code=502, detail="Failed to unload model in Ollama")
     except Exception as e:
         handle_api_exception(e)
 
@@ -144,9 +144,10 @@ async def chat_stream(req: ChatRequest):
         async def event_generator():
             is_production = getattr(config, "IS_PRODUCTION", False)
             timeout = getattr(config, "CHAT_STREAM_TIMEOUT", config.CHAT_STREAM_TIMEOUT)
+            updates = runtimes_svc.chat_stream(req.host, req.port, messages, req.model_id, timeout, req.runtime)
             try:
                 has_error = False
-                async for update in runtimes_svc.chat_stream(req.host, req.port, messages, req.model_id, timeout):
+                async for update in updates:
                     if isinstance(update, dict) and "error" in update:
                         has_error = True
                         detail = update["error"]
@@ -165,7 +166,10 @@ async def chat_stream(req: ChatRequest):
                 if not has_error:
                     yield f"data: {json.dumps({'status': 'done'})}\n\n"
             finally:
-                await chat_concurrency.release()
+                try:
+                    await updates.aclose()
+                finally:
+                    await chat_concurrency.release()
 
         return StreamingResponse(event_generator(), media_type="text/event-stream")
     except Exception as e:

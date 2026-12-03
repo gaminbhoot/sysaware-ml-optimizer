@@ -9,11 +9,12 @@ export const useModelAnalysis = () => {
     modelPath, setModelPath, 
     lmStudioHost, setLmStudioHost,
     lmStudioPort, setLmStudioPort,
+    selectedClient, setSelectedClient,
     isDiagnosing, setIsDiagnosing,
     diagnosticFindings, setDiagnosticFindings,
     isRuntimeTuning, setIsRuntimeTuning,
     runtimeTuningProgress, setRuntimeTuningProgress,
-    optimalRuntimeConfig, setOptimalRuntimeConfig,
+    runtimeSamples, setRuntimeSamples,
     systemProfile,
     availableModels, setAvailableModels,
     setSystemProfile
@@ -25,7 +26,6 @@ export const useModelAnalysis = () => {
   const isClickLocked = useRef(false);
   const [unsafeLoad, setUnsafeLoad] = useState(false);
   const [activeMode, setActiveTabMode] = useState<'path' | 'lmstudio'>('path');
-  const [selectedClient, setSelectedClient] = useState<'lmstudio' | 'ollama'>('lmstudio');
   const [expandedPanel, setExpandedPanel] = useState<'selection' | 'recommendations' | null>('selection');
   const [hubTab, setHubTab] = useState<'inspect' | 'diagnose' | 'tune'>('inspect');
 
@@ -71,11 +71,12 @@ export const useModelAnalysis = () => {
       const clientPrefix = selectedClient === 'lmstudio' ? 'lmstudio' : 'ollama';
       const models = await api.listRuntimeModels(clientPrefix, lmStudioHost, lmStudioPort);
       setAvailableModels(models);
-    } catch (e: any) {
+    } catch (e) {
+      setAvailableModels([]);
       addNotification({ 
         type: 'error', 
         title: 'Fetch Failed', 
-        message: `Could not list ${selectedClient === 'lmstudio' ? 'LM Studio' : 'Ollama'} models` 
+        message: e instanceof Error ? e.message : 'Could not list runtime models.'
       });
     }
     setLoading(false);
@@ -89,7 +90,6 @@ export const useModelAnalysis = () => {
       await api.loadRuntimeModel(clientPrefix, lmStudioHost, lmStudioPort, modelId);
       addNotification({ type: 'success', title: 'Model Loaded', message: `Model ${modelId} is now active` });
       await syncClient(modelId);
-      await fetchClientModels();
     } catch (e: any) {
       addNotification({ type: 'error', title: 'Load Failed', message: e.message });
     } finally {
@@ -116,13 +116,18 @@ export const useModelAnalysis = () => {
   const unloadModel = async () => {
     setLoading(true);
     try {
-      await api.unloadModel(modelAnalysis?.model_id || modelAnalysis?.model_name);
+      const connection = modelAnalysis?.runtimeConnection;
+      if (connection) {
+        await api.unloadRuntimeModel(connection.runtime, connection.host, connection.port, modelAnalysis.model_id);
+        await fetchClientModels();
+      }
       setModelAnalysis(null);
       if (activeMode === 'path') setModelPath("");
-      setDiagnosticFindings([]);
-      addNotification({ type: 'success', title: 'Model Unloaded', message: 'Memory cleared across backends' });
+      setDiagnosticFindings(null);
+      setRuntimeSamples([]);
+      addNotification({ type: 'success', message: connection ? 'Runtime model unloaded.' : 'Model selection cleared.' });
     } catch (e) {
-      addNotification({ type: 'error', title: 'Unload Failed', message: 'Memory could not be cleared' });
+      addNotification({ type: 'error', title: 'Unload Failed', message: e instanceof Error ? e.message : 'Could not unload the model.' });
     }
     setLoading(false);
   };
@@ -132,7 +137,9 @@ export const useModelAnalysis = () => {
     setLoading(true);
     try {
       const data = await api.analyzeModel(modelPath, unsafeLoad);
-      setModelAnalysis(data.analysis);
+      setModelAnalysis({ ...data.analysis, path: modelPath });
+      setDiagnosticFindings(null);
+      setRuntimeSamples([]);
     } catch (e: any) {
       addNotification({ type: 'error', title: 'Analysis Error', message: e.message });
     }
@@ -145,8 +152,12 @@ export const useModelAnalysis = () => {
     try {
       const clientPrefix = selectedClient === 'lmstudio' ? 'lmstudio' : 'ollama';
       const analysis = await api.syncRuntimeModel(clientPrefix, lmStudioHost, lmStudioPort, targetModelId);
-      setModelAnalysis(analysis);
-      if (analysis.path) setModelPath(analysis.path);
+      setModelAnalysis({
+        ...analysis,
+        runtimeConnection: { runtime: clientPrefix, host: lmStudioHost, port: lmStudioPort },
+      });
+      setDiagnosticFindings(null);
+      setRuntimeSamples([]);
       addNotification({ 
         type: 'success', 
         title: targetModelId ? 'Model Activated' : 'Client Synced', 
@@ -166,44 +177,43 @@ export const useModelAnalysis = () => {
   };
 
   const runDiagnostics = async () => {
-    if (!modelPath) return;
+    if (!modelAnalysis?.path || modelAnalysis.is_external) return;
     setIsDiagnosing(true);
-    setDiagnosticFindings([]);
+    setDiagnosticFindings(null);
     try {
-      await api.streamDiagnostic(modelPath, unsafeLoad, (data) => {
+      await api.streamDiagnostic(modelAnalysis.path, unsafeLoad, (data) => {
         if (data.status === 'complete') {
           setDiagnosticFindings(data.findings);
-          setIsDiagnosing(false);
         }
       });
-    } catch (e: any) {
-      addNotification({ type: 'error', title: 'Diagnostic Error', message: e.message });
+    } catch (e) {
+      addNotification({ type: 'error', title: 'Diagnostic Error', message: e instanceof Error ? e.message : 'Diagnostics failed.' });
+    } finally {
       setIsDiagnosing(false);
     }
   };
 
   const runRuntimeTuner = async () => {
-    if (!modelAnalysis) return;
+    if (!modelAnalysis?.runtimeConnection) return;
     setIsRuntimeTuning(true);
     setRuntimeTuningProgress([]);
-    setOptimalRuntimeConfig(null);
+    setRuntimeSamples([]);
     
     try {
       await api.streamRuntimeTune(
-        modelAnalysis.model_name,
-        modelAnalysis.external_source || 'local',
-        systemProfile || { device: 'cpu' },
+        modelAnalysis.model_id || modelAnalysis.model_name,
+        modelAnalysis.runtimeConnection,
         (data) => {
           if (data.status === 'complete') {
-            setOptimalRuntimeConfig(data.optimal_config);
-            setIsRuntimeTuning(false);
+            setRuntimeSamples(data.samples);
           } else {
             setRuntimeTuningProgress(prev => [...prev, data]);
           }
         }
       );
-    } catch (e: any) {
-      addNotification({ type: 'error', title: 'Tuning Error', message: e.message });
+    } catch (e) {
+      addNotification({ type: 'error', title: 'Tuning Error', message: e instanceof Error ? e.message : 'Runtime tuning failed.' });
+    } finally {
       setIsRuntimeTuning(false);
     }
   };
@@ -234,7 +244,7 @@ export const useModelAnalysis = () => {
     diagnosticFindings,
     isRuntimeTuning,
     runtimeTuningProgress,
-    optimalRuntimeConfig,
+    runtimeSamples,
     unsafeLoad,
     setUnsafeLoad,
     fetchSystemProfile,

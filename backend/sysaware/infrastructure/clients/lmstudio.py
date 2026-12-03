@@ -2,6 +2,7 @@ import requests
 import json
 import re
 from typing import Optional, Dict, Any
+from . import RuntimeConnectionError
 
 class LMStudioClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 1234):
@@ -12,18 +13,13 @@ class LMStudioClient:
 
     def _get_models_from_api(self) -> list[dict[str, Any]]:
         """Helper to get models from any available endpoint."""
-        urls_to_try = [
-            f"{self.base_url}/api/v1/models",
-            f"{self.base_url}/v1/models"
-        ]
+        paths = ["/api/v1/models", "/api/v0/models", "/v1/models"]
+        urls_to_try = [self.base_url + path for path in paths]
         
         # If host is localhost, also try 127.0.0.1 and vice versa on failure
         if self.host_is_local:
             alt_host = "127.0.0.1" if self.host == "localhost" else "localhost"
-            urls_to_try.extend([
-                f"http://{alt_host}:{self.port}/api/v1/models",
-                f"http://{alt_host}:{self.port}/v1/models"
-            ])
+            urls_to_try.extend(f"http://{alt_host}:{self.port}{path}" for path in paths)
 
         for url in urls_to_try:
             try:
@@ -31,17 +27,16 @@ class LMStudioClient:
                 response = requests.get(url, timeout=5)
                 if response.status_code == 200:
                     data = response.json()
+                    if not isinstance(data, dict):
+                        continue
                     # Internal API uses 'models', OpenAI compat uses 'data'
                     models = data.get('models', data.get('data', []))
                     
-                    # DEBUG LOGGING: Print the raw JSON of the first model found to see its structure
-                    if models:
-                        print(f"LM Studio Client: DEBUG - First model raw JSON: {json.dumps(models[0], indent=2)}")
-                        print(f"LM Studio Client: Found {len(models)} models at {url}")
+                    if isinstance(models, list):
                         return models
-            except Exception as e:
+            except (requests.RequestException, ValueError):
                 pass
-        return []
+        raise RuntimeConnectionError(f"Could not list LM Studio models at {self.host}:{self.port}. Check the runtime server and its authentication settings.")
 
     def sync_loaded_model(self, model_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
@@ -75,7 +70,11 @@ class LMStudioClient:
                             
                 if match and is_model_loaded(model):
                     print(f"LM Studio Client: SUCCESS - Detected specific loaded model: {current_id}")
-                    return self._map_to_analysis(model)
+                    analysis = self._map_to_analysis(model)
+                    if isinstance(instances, list) and any(inst.get('id') == model_id for inst in instances):
+                        analysis["model_id"] = model_id
+                    return analysis
+            return None
 
         # Fallback (or if no model_id was passed): find the first loaded model
         for model in models:
@@ -84,11 +83,6 @@ class LMStudioClient:
                 print(f"LM Studio Client: SUCCESS - Detected loaded model: {current_id}")
                 return self._map_to_analysis(model)
         
-        # Fallback: If only one model exists in the whole system, it might be the loaded one
-        if len(models) == 1:
-            print(f"LM Studio Client: Only one model found, assuming it's the active one: {models[0].get('key') or models[0].get('display_name')}")
-            return self._map_to_analysis(models[0])
-
         print("LM Studio Client: No explicitly loaded model detected among multiple candidates.")
         return None
 
@@ -113,26 +107,18 @@ class LMStudioClient:
         """Tells LM Studio to unload a model (or all models if None)."""
         url = f"{self.base_url}/api/v1/models/unload"
         
-        payload = {}
-        if model_id:
-            payload = {"instance_id": model_id}
-            
         try:
-            print(f"LM Studio Client: Attempting unload with payload: {payload}")
-            response = requests.post(url, json=payload, timeout=10)
-            if response.status_code == 200:
-                print("LM Studio Client: Unload successful.")
-                return True
-            
-            # If surgical unload fails, try a global unload as fallback
-            if model_id:
-                print(f"LM Studio Client: Surgical unload failed ({response.status_code}), trying global cleanup...")
-                response = requests.post(url, json={}, timeout=10)
-                return response.status_code == 200
-                
-            return False
-        except Exception as e:
-            print(f"LM Studio Client: Unload failed: {e}")
+            instances = [model_id] if model_id else [
+                instance["id"]
+                for model in self._get_models_from_api()
+                for instance in model.get("loaded_instances", [])
+            ]
+            for instance_id in instances:
+                response = requests.post(url, json={"instance_id": instance_id}, timeout=10)
+                if response.status_code != 200:
+                    return False
+            return True
+        except (RuntimeConnectionError, requests.RequestException):
             return False
 
     def chat_stream(self, messages: list[dict[str, str]], model_id: Optional[str] = None):
@@ -200,6 +186,7 @@ class LMStudioClient:
             "temperature": 0.7
         }
         
+        response = None
         try:
             print(f"LM Studio Client: Chat stream start host={self.host}:{self.port} model={model_id}")
             response = requests.post(url, json=payload, stream=True, timeout=(5, 30))
@@ -212,7 +199,6 @@ class LMStudioClient:
                 yield {"error": f"LM Studio error {response.status_code} at {self.host}:{self.port}{hint}: {err_body}"}
                 return
 
-            first_chunk = False
             in_reasoning = False
             for line in response.iter_lines():
                 if line:
@@ -229,9 +215,6 @@ class LMStudioClient:
                                 if reasoning:
                                     if not in_reasoning:
                                         in_reasoning = True
-                                        if not first_chunk:
-                                            first_chunk = True
-                                            print(f"LM Studio Client: First reasoning chunk len={len(reasoning)}")
                                         # Start thinking block
                                         yield {"content": f"<think>{reasoning}"}
                                     else:
@@ -249,14 +232,9 @@ class LMStudioClient:
                                             # Close thinking before content
                                             in_reasoning = False
                                             yield {"content": f"</think>{content}"}
-                                            if not first_chunk:
-                                                first_chunk = True
                                         else:
-                                            if not first_chunk:
-                                                first_chunk = True
-                                                print(f"LM Studio Client: First content chunk {content[:50]!r}")
                                             yield {"content": content}
-                        except:
+                        except Exception:
                             continue
             # Ensure thinking closed if still open
             if in_reasoning:
@@ -266,6 +244,9 @@ class LMStudioClient:
             # actionable hint for connection errors
             hint = f" — cannot reach LM Studio at {self.host}:{self.port}. Is the Local Server ON?"
             yield {"error": f"{str(e)}{hint}"}
+        finally:
+            if response is not None:
+                response.close()
 
     def _map_to_analysis(self, lm_model: Dict[str, Any]) -> Dict[str, Any]:
         """Maps LM Studio model metadata to SysAware ModelAnalysis structure."""

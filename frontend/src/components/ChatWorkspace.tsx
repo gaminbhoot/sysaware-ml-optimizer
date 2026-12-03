@@ -149,15 +149,15 @@ export const ChatWorkspace = ({
         )}
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={openSystemPromptModal}
+            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] flex items-center justify-center text-white/50 hover:text-white transition-all"
+            title="System Instructions"
+          >
+            <Settings size={14} />
+          </button>
           {!isInitialState && (
             <>
-              <button
-                onClick={openSystemPromptModal}
-                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] flex items-center justify-center text-white/50 hover:text-white transition-all"
-                title="System Instructions"
-              >
-                <Settings size={14} />
-              </button>
               <button
                 onClick={() => updateActiveChatMessages([{ role: 'assistant', content: 'Session reset.' }])}
                 className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] flex items-center justify-center text-white/50 hover:text-white transition-all"
@@ -181,7 +181,7 @@ export const ChatWorkspace = ({
           )}
           <button
             onClick={() => setIsChatOpen(false)}
-            className="hidden md:flex w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] items-center justify-center text-white/50 hover:text-white transition-all"
+            className="flex w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] items-center justify-center text-white/50 hover:text-white transition-all"
             title="Close Chat"
           >
             <MessageCircle size={14} className="rotate-180" />

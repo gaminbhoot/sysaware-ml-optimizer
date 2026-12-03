@@ -6,7 +6,8 @@ import {
 import { cn } from '../lib/utils';
 import { useStore } from '../context/StoreContext';
 import { useNotification } from '../context/NotificationContext';
-import { api } from '../lib/api';
+import { api, type PromptResult } from '../lib/api';
+import type { ModelAnalysis } from '../types';
 import { ConversationSidebar } from '../components/ConversationSidebar';
 import { PromptLab } from '../components/PromptLab';
 import { ChatWorkspace } from '../components/ChatWorkspace';
@@ -14,7 +15,8 @@ import { useConversations } from '../hooks/useConversations';
 import { useChatStream } from '../hooks/useChatStream';
 
 export const Prompts = () => {
-  const { modelAnalysis, lmStudioHost, lmStudioPort } = useStore();
+  const { modelAnalysis, selectedClient, lmStudioHost, lmStudioPort } = useStore();
+  const runtimeName = selectedClient === 'ollama' ? 'Ollama' : 'LM Studio';
   const { addNotification } = useNotification();
   
   // Layout states
@@ -24,7 +26,7 @@ export const Prompts = () => {
 
   // System Prompt & Models
   const [selectedModel, setSelectedModel] = useState<string>('');
-  const [availableModels, setAvailableModels] = useState<any[]>([]);
+  const [availableModels, setAvailableModels] = useState<ModelAnalysis[]>([]);
   const [isModelsLoading, setIsModelsLoading] = useState(false);
   const [isLoadingModel, setIsLoadingModel] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
@@ -45,7 +47,7 @@ export const Prompts = () => {
   // Lab State
   const [labInput, setLabInput] = useState('');
   const [labIntent, setLabIntent] = useState('general');
-  const [labResult, setLabResult] = useState<any>(null);
+  const [labResult, setLabResult] = useState<PromptResult | null>(null);
   const [isOptimizing, setIsOptimizing] = useState(false);
 
   const [isInlineOptimizing, setIsInlineOptimizing] = useState(false);
@@ -90,6 +92,9 @@ export const Prompts = () => {
     chatHistory,
     selectedModel,
     modelAnalysis,
+    systemPrompt: activeChat?.systemPrompt ?? '',
+    isInitialState,
+    runtime: selectedClient,
     lmStudioHost,
     lmStudioPort,
     updateActiveChatMessages,
@@ -102,13 +107,11 @@ export const Prompts = () => {
     setIsInlineOptimizing(true);
     try {
       const data = await api.optimizePrompt(chatInput, 'general');
-      if (data.status === 'success' && data.result?.optimized_prompt) {
-        setChatInput(data.result.optimized_prompt);
-        addNotification({ type: 'success', message: 'Prompt optimized for hardware!' });
-      }
+      if (!data.result?.optimized_prompt) throw new Error('The optimizer returned no prompt.');
+      setChatInput(data.result.optimized_prompt);
+      addNotification({ type: 'success', message: 'Prompt optimized.' });
     } catch (e) {
-      setChatInput(`[SYSTEM: HARDWARE_AWARE_OPTIMIZATION]\n\n${chatInput}\n\n[Constraint: Maximize performance & cache efficiency]`);
-      addNotification({ type: 'success', message: 'Prompt optimized (Local fallback)!' });
+      addNotification({ type: 'error', title: 'Optimization Failed', message: e instanceof Error ? e.message : 'Could not optimize the prompt.' });
     } finally {
       setIsInlineOptimizing(false);
     }
@@ -127,7 +130,7 @@ export const Prompts = () => {
     try {
       const host = lmStudioHost || '127.0.0.1';
       const port = lmStudioPort || 1234;
-      const models = await api.listRuntimeModels('lmstudio', host, port);
+      const models = await api.listRuntimeModels(selectedClient, host, port);
       setAvailableModels(models || []);
       if (models && models.length > 0) {
         const selectedStillValid = selectedModel ? models.some((m: any) => m.model_id === selectedModel) : false;
@@ -151,7 +154,8 @@ export const Prompts = () => {
         }
       }
     } catch (err) {
-      console.error("Failed to fetch models:", err);
+      setAvailableModels([]);
+      addNotification({ type: 'error', title: `${runtimeName} Unavailable`, message: err instanceof Error ? err.message : 'Could not list chat models.' });
     } finally {
       setIsModelsLoading(false);
     }
@@ -161,7 +165,7 @@ export const Prompts = () => {
     if (isChatOpen) {
       fetchAvailableModels();
     }
-  }, [isChatOpen, lmStudioHost, lmStudioPort]);
+  }, [isChatOpen, selectedClient, lmStudioHost, lmStudioPort]);
 
   // Heal stale selection if availableModels arrives after initial render (e.g., cached models load)
   useEffect(() => {
@@ -184,11 +188,14 @@ export const Prompts = () => {
   const handleModelChange = async (modelId: string) => {
     setIsModelDropdownOpen(false);
     setIsLoadingModel(true);
-    addNotification({ type: 'info', message: `Loading model ${modelId} in LM Studio...` });
+    addNotification({ type: 'info', message: `Selecting model in ${runtimeName}...` });
     try {
       const host = lmStudioHost || '127.0.0.1';
       const port = lmStudioPort || 1234;
-      await api.loadRuntimeModel('lmstudio', host, port, modelId);
+      const model = availableModels.find(candidate => candidate.model_id === modelId);
+      if (!model?.loaded) {
+        await api.loadRuntimeModel(selectedClient, host, port, model?.base_id || modelId);
+      }
       
       setSelectedModel(modelId);
       updateActiveChatModel(modelId);
@@ -203,26 +210,28 @@ export const Prompts = () => {
 
   // Optimize prompt inside the Laboratory panel
   const optimizePromptAction = async () => {
-    if (!labInput) return;
+    if (!labInput.trim()) return;
     setIsOptimizing(true);
+    setLabResult(null);
     try {
       const data = await api.optimizePrompt(labInput, labIntent);
-      if (data.status === 'success') {
-        setLabResult(data.result);
-      } else {
-        throw new Error("Backend response error");
-      }
+      if (!data.result?.optimized_prompt) throw new Error('The optimizer returned no prompt.');
+      setLabResult(data.result);
     } catch (e) {
-      setTimeout(() => {
-        setLabResult({
-          optimized_prompt: `[TASK: ${labIntent.toUpperCase()}]\n\nInstruction: ${labInput}\n\nConstraint: Maximize token efficiency.`,
-          removed_words: ['please', 'I', 'want']
-        });
-        setIsOptimizing(false);
-      }, 800);
-      return;
+      addNotification({ type: 'error', title: 'Optimization Failed', message: e instanceof Error ? e.message : 'Could not optimize the prompt.' });
+    } finally {
+      setIsOptimizing(false);
     }
-    setIsOptimizing(false);
+  };
+
+  const changeLabInput = (input: string) => {
+    setLabInput(input);
+    setLabResult(null);
+  };
+
+  const changeLabIntent = (intent: string) => {
+    setLabIntent(intent);
+    setLabResult(null);
   };
 
   const handleSendMessage = async (customMsg?: string) => {
@@ -308,9 +317,9 @@ export const Prompts = () => {
             <PromptLab
               isSidebar={false}
               labInput={labInput}
-              setLabInput={setLabInput}
+              setLabInput={changeLabInput}
               labIntent={labIntent}
-              setLabIntent={setLabIntent}
+              setLabIntent={changeLabIntent}
               optimizePromptAction={optimizePromptAction}
               isOptimizing={isOptimizing}
               labResult={labResult}
@@ -389,9 +398,9 @@ export const Prompts = () => {
                   <PromptLab
                     isSidebar={true}
                     labInput={labInput}
-                    setLabInput={setLabInput}
+                    setLabInput={changeLabInput}
                     labIntent={labIntent}
-                    setLabIntent={setLabIntent}
+                    setLabIntent={changeLabIntent}
                     optimizePromptAction={optimizePromptAction}
                     isOptimizing={isOptimizing}
                     labResult={labResult}

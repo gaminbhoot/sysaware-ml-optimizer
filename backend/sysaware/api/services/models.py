@@ -9,6 +9,7 @@ from huggingface_hub import HfApi
 from ...core import model_analyzer as ma
 from sysaware.infrastructure import store as store
 from sysaware.infrastructure import system_profiler as sp
+from sysaware.infrastructure.clients import RuntimeConnectionError
 from sysaware.infrastructure.clients import ollama as ollama
 from sysaware.infrastructure.clients import lmstudio as lms
 from sysaware.infrastructure.model_loader import load_model_from_path
@@ -241,16 +242,15 @@ async def analyze_model(model_path: str, unsafe_load: bool) -> dict:
     set_cached_analysis(model_path, analysis)
     return {"status": "success", "analysis": analysis}
 
-async def unload_model(model_id: str, host: str, port: int) -> dict:
-    """Unloads a model from Ollie or LM Studio memory."""
+async def unload_model(model_id: str | None, host: str, port: int) -> dict:
+    """Unload a runtime model through the legacy port-based API."""
     if port == 11434:
-        client = ollama.OllamaClient(host=host, port=port)
-        await anyio.to_thread.run_sync(client.unload_model, model_id)
-        return {"status": "success", "message": f"Model {model_id or ''} unloaded from Ollama memory"}
+        runtime, client = "Ollama", ollama.OllamaClient(host=host, port=port)
     else:
-        client = lms.LMStudioClient(host=host, port=port)
-        await anyio.to_thread.run_sync(client.unload_model, model_id)
-        return {"status": "success", "message": f"Model {model_id or ''} unloaded from LM Studio memory"}
+        runtime, client = "LM Studio", lms.LMStudioClient(host=host, port=port)
+    if not await anyio.to_thread.run_sync(client.unload_model, model_id):
+        raise RuntimeConnectionError(f"Failed to unload model in {runtime}")
+    return {"status": "success", "message": f"Model {model_id or ''} unloaded from {runtime} memory"}
 
 async def register_model(model_hash: str, model_name: str, reference_latency: float, reference_memory_mb: float, reference_throughput: float, metadata: dict) -> dict:
     """Registers reference specs in storage."""

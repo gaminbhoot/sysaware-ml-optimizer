@@ -101,6 +101,7 @@ _STREAM_TOKENS = {}
 EXPENSIVE_ROUTES = [
     "/api/chat/stream",
     "/api/diagnose/custom/stream",
+    "/api/tune/runtime/stream",
     "/api/optimize/autotune",
     "/api/optimize/autotune/stream",
     "/api/model/analyze",

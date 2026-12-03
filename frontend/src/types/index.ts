@@ -43,6 +43,8 @@ export interface LayerTypes {
   Format: string;
 }
 
+export type Runtime = 'lmstudio' | 'ollama';
+
 export interface ModelAnalysis {
   model_name: string;
   model_id: string;
@@ -55,6 +57,7 @@ export interface ModelAnalysis {
   external_source: string;
   path: string;
   loaded: boolean;
+  runtimeConnection?: { runtime: Runtime; host: string; port: number };
 }
 
 export interface Strategy {
@@ -64,6 +67,29 @@ export interface Strategy {
   optimizations: string[];
   rationale: string;
 }
+
+export interface DiagnosticFinding {
+  type: string;
+  severity: string;
+  message: string;
+  impact?: string;
+}
+
+export interface RuntimeTuningProgress {
+  status: 'starting' | 'tuning' | 'progress';
+  step?: string;
+  message: string;
+}
+
+export interface RuntimeBenchmarkSample {
+  concurrency: number;
+  output_tokens: number;
+  elapsed_seconds: number;
+  tokens_per_second: number;
+}
+
+export type RuntimeTuningEvent = RuntimeTuningProgress
+  | { status: 'complete'; mode: 'benchmark'; samples: RuntimeBenchmarkSample[] };
 
 export interface TelemetryReport {
   id?: number;

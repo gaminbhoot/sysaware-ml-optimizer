@@ -2,6 +2,7 @@ import requests
 import json
 import re
 from typing import Optional, Dict, Any
+from . import RuntimeConnectionError
 
 class OllamaClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 11434):
@@ -18,9 +19,9 @@ class OllamaClient:
             if response.status_code == 200:
                 data = response.json()
                 return [m.get("name", "") for m in data.get("models", [])]
-        except Exception:
+        except (requests.RequestException, ValueError):
             pass
-        return []
+        raise RuntimeConnectionError(f"Could not check loaded Ollama models at {self.host}:{self.port}. Check the runtime server.")
 
     def _get_models_from_api(self) -> list[dict[str, Any]]:
         """Fetches all downloaded models in Ollama."""
@@ -30,9 +31,9 @@ class OllamaClient:
             if response.status_code == 200:
                 data = response.json()
                 return data.get("models", [])
-        except Exception as e:
-            print(f"Ollama Client: Failed to fetch models: {e}")
-        return []
+        except (requests.RequestException, ValueError):
+            pass
+        raise RuntimeConnectionError(f"Could not list Ollama models at {self.host}:{self.port}. Check the runtime server.")
 
     def sync_loaded_model(self, model_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
@@ -46,29 +47,27 @@ class OllamaClient:
 
         # Helper to find a model by ID/name in the list
         def find_model(target_name: str):
+            target = target_name if ":" in target_name else f"{target_name}:latest"
             for m in all_models:
                 name = m.get("name", "")
-                if name == target_name or name.split(":")[0] == target_name.split(":")[0]:
+                if name in {target_name, target}:
                     return m
             return None
 
         if model_id:
             # Check if specified model is loaded
-            matched_loaded = [n for n in loaded_names if n == model_id or n.split(":")[0] == model_id.split(":")[0]]
+            matched_loaded = [n for n in loaded_names if n in {model_id, f"{model_id}:latest"}]
             if matched_loaded:
                 model_data = find_model(matched_loaded[0])
                 if model_data:
                     return self._map_to_analysis(model_data, is_loaded=True)
+            return None
         
         # Default to first loaded model
         if loaded_names:
             model_data = find_model(loaded_names[0])
             if model_data:
                 return self._map_to_analysis(model_data, is_loaded=True)
-
-        # Fallback: if only one model exists in tags, assume it is loaded
-        if len(all_models) == 1:
-            return self._map_to_analysis(all_models[0], is_loaded=False)
 
         return None
 
@@ -80,7 +79,7 @@ class OllamaClient:
         results = []
         for m in all_models:
             name = m.get("name", "")
-            is_loaded = any(n == name or n.split(":")[0] == name.split(":")[0] for n in loaded_names)
+            is_loaded = name in loaded_names
             results.append(self._map_to_analysis(m, is_loaded=is_loaded))
         return results
 
@@ -133,6 +132,7 @@ class OllamaClient:
             "stream": True
         }
         
+        response = None
         try:
             response = requests.post(url, json=payload, stream=True, timeout=(5, 30))
             if response.status_code != 200:
@@ -152,6 +152,9 @@ class OllamaClient:
                         continue
         except Exception as e:
             yield {"error": str(e)}
+        finally:
+            if response is not None:
+                response.close()
 
     def _map_to_analysis(self, ollama_model: Dict[str, Any], is_loaded: bool = False) -> Dict[str, Any]:
         """Maps Ollama model metadata to SysAware ModelAnalysis structure."""

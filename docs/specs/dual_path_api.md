@@ -2,6 +2,8 @@
 
 This spec defines the requirements for the new dual-path API endpoints in the SysAware ML Optimizer backend.
 
+The diagnostic currently checks for float32 weights. The runtime benchmark measures throughput at one and two concurrent requests using the currently loaded runtime configuration. Context and layer-split tuning remain planned.
+
 ## 1. Path A: Custom Model Diagnostic Engine
 **Endpoint:** `POST /api/diagnose/custom/stream`
 **Purpose:** Analyze raw model weights (e.g., `.pt`, `.safetensors`) for architectural and data-type inefficiencies.
@@ -20,14 +22,11 @@ This spec defines the requirements for the new dual-path API endpoints in the Sy
 **Endpoint:** `POST /api/tune/runtime/stream`
 **Purpose:** Benchmarking and optimizing runtime parameters for pre-built models (LM Studio, Ollama).
 
-### Acceptance Criteria (AC)
-1. **AC-B1:** Accepts `model_id` (string), `source` (enum: "lms", "ollama", "olx"), and `system_profile` (dict).
-2. **AC-B2:** Returns a `StreamingResponse` (SSE).
-3. **AC-B3:** Yields progress updates for:
-    - `context_length`: Max context calculation.
-    - `layer_split`: Optimal GPU/CPU split.
-    - `concurrency`: Throughput at different concurrency levels.
-4. **AC-B4:** Yields `thermal_throttling` data if detected during sustained runs.
+### Runtime benchmark contract
+
+- Accepts `model_id`, `source` (`lmstudio`, `lms`, or `ollama`), optional `host` and `port`, and the existing `system_profile` object.
+- Streams progress and completes with `mode: "benchmark"` and a sample for each concurrency level. Samples report the total output tokens, elapsed wall-clock seconds, and aggregate tokens per second.
+- A request with `source: "local"` uses the legacy simulation and returns `mode: "simulation"`.
 
 ## 3. Inference Estimator
 **Endpoint:** `POST /api/estimate/inference`

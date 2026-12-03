@@ -1,5 +1,7 @@
 import pytest
+import asyncio
 import json
+import threading
 from unittest.mock import Mock, patch, MagicMock
 from fastapi.testclient import TestClient
 import sys
@@ -10,12 +12,35 @@ from sysaware.server import app
 def client():
     return TestClient(app)
 
+
+def test_chat_reads_runtime_stream_off_the_event_loop(monkeypatch):
+    from sysaware.api import helpers
+    from sysaware.api.services import runtimes
+
+    async def collect():
+        loop_thread = threading.get_ident()
+        reading_threads = []
+
+        def runtime_stream(*args):
+            reading_threads.append(threading.get_ident())
+            yield {"content": "Hello"}
+
+        monkeypatch.setattr(helpers, "chat_worker", runtime_stream)
+        events = [event async for event in runtimes.chat_stream("127.0.0.1", 1234, [], "model", 5)]
+
+        assert events == [{"content": "Hello"}]
+        assert len(reading_threads) == 1
+        assert reading_threads[0] != loop_thread
+
+    asyncio.run(collect())
+
+
 def test_lmstudio_chat_stream_mock(client):
     """Mock LM Studio streaming and verify SysAware forwards it"""
     # Mock requests.post to simulate LM Studio streaming
+    mock_resp = Mock(status_code=200)
+
     def mock_post(url, json=None, stream=False, timeout=None, **kwargs):
-        mock_resp = Mock()
-        mock_resp.status_code = 200
         # Simulate streaming lines
         lines = [
             b'data: {"id":"chatcmpl-1","object":"chat.completion.chunk","choices":[{"delta":{"content":"Hello"},"index":0}]}',
@@ -44,7 +69,8 @@ def test_lmstudio_chat_stream_mock(client):
                         if "content" in data:
                             contents.append(data["content"])
             assert "".join(contents) == "Hello!"
-            assert any("done" in str(l).lower() for l in [] ) or True  # status done is separate
+            assert data == {"status": "done"}
+    mock_resp.close.assert_called_once()
 
 def test_lmstudio_chat_with_reasoning_mock(client):
     """Qwen3 reasoning_content should be wrapped in <think> and forwarded"""

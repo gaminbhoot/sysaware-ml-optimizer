@@ -3,6 +3,7 @@ import {
   Sparkles, MessageSquare, Zap, RefreshCcw, Wand2, Copy, ArrowRight, Activity
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import type { PromptResult } from '../lib/api';
 
 interface PromptLabProps {
   isSidebar: boolean;
@@ -12,7 +13,7 @@ interface PromptLabProps {
   setLabIntent: (intent: string) => void;
   optimizePromptAction: () => Promise<void>;
   isOptimizing: boolean;
-  labResult: any;
+  labResult: PromptResult | null;
   injectToChat: () => void;
   addNotification: (n: any) => void;
 }
@@ -70,10 +71,11 @@ export const PromptLab = ({
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <label className="text-[10px] font-mono uppercase tracking-widest text-white/20">Semantic Raw Input</label>
-            <button onClick={() => setLabInput('')} className="text-[9px] font-mono uppercase text-red-500/40 hover:text-red-500 transition-colors">Clear</button>
+            <button disabled={isOptimizing} onClick={() => setLabInput('')} className="text-[9px] font-mono uppercase text-red-500/40 hover:text-red-500 transition-colors">Clear</button>
           </div>
           <textarea
             value={labInput}
+            disabled={isOptimizing}
             onChange={(e) => setLabInput(e.target.value)}
             placeholder="Enter a prompt to analyze and optimize..."
             className={cn(
@@ -86,6 +88,7 @@ export const PromptLab = ({
             {intents.map((intent) => (
               <button
                 key={intent.id}
+                disabled={isOptimizing}
                 onClick={() => setLabIntent(intent.id)}
                 className={cn(
                   "flex items-center justify-center gap-3 py-3 rounded-xl font-mono text-[10px] uppercase tracking-widest transition-all border",
@@ -101,7 +104,7 @@ export const PromptLab = ({
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.99 }}
             onClick={optimizePromptAction}
-            disabled={isOptimizing || !labInput}
+            disabled={isOptimizing || !labInput.trim()}
             className="w-full group relative flex items-center justify-center gap-4 py-4 bg-white text-black rounded-xl font-mono text-xs uppercase tracking-[0.3em] transition-all hover:shadow-[0_0_40px_rgba(255,255,255,0.1)] disabled:opacity-50"
           >
             {isOptimizing ? <RefreshCcw size={16} className="animate-spin" /> : <Wand2 size={16} />}
@@ -121,9 +124,14 @@ export const PromptLab = ({
               <div className="flex items-center justify-between">
                 <label className="text-[10px] font-mono uppercase tracking-widest text-emerald/50">Restructured Intelligence</label>
                 <button 
-                  onClick={() => {
-                    navigator.clipboard.writeText(labResult.optimized_prompt);
-                    addNotification({ type: 'success', message: 'Copied!' });
+                  aria-label="Copy optimized prompt"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(labResult.optimized_prompt);
+                      addNotification({ type: 'success', message: 'Copied!' });
+                    } catch {
+                      addNotification({ type: 'error', message: 'Clipboard unavailable. Select the prompt text to copy it.' });
+                    }
                   }}
                   className="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-white/40 hover:text-white transition-all border border-white/10"
                 >
@@ -150,7 +158,7 @@ export const PromptLab = ({
               {labResult.removed_words && !isSidebar && (
                 <div className="flex flex-wrap gap-2 pt-4">
                   <span className="text-[9px] font-mono uppercase text-white/20 w-full mb-1">Redundant tokens purged:</span>
-                  {labResult.removed_words.map((w: any, i: number) => (
+                  {labResult.removed_words.map((w, i) => (
                     <span key={i} className="px-3 py-1 bg-red-500/5 text-red-500/50 rounded-full text-[9px] font-mono uppercase border border-red-500/10 tracking-tighter">-{w}</span>
                   ))}
                 </div>

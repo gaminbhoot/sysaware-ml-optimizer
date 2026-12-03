@@ -2,6 +2,7 @@ import { useRef, useEffect, memo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, RefreshCcw, ChevronDown, Mic, MicOff, ArrowUp, StopCircle } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { fetchApi } from '../../lib/api';
 
 interface ChatInputAreaProps {
   chatInput: string;
@@ -158,7 +159,7 @@ export const ChatInputArea = memo(({
           const wavBlob = await blobToWav16k(webmBlob);
           const form = new FormData();
           form.append('file', wavBlob, 'audio.wav');
-          const res = await fetch('/api/transcribe', { method: 'POST', body: form });
+          const res = await fetchApi('/api/transcribe', { method: 'POST', body: form });
           if (!res.ok) {
             let detail = 'Transcribe failed';
             try { const j = await res.json(); detail = j.detail || j.message || detail; } catch {}

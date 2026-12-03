@@ -66,8 +66,7 @@ async def unload_model(req: UnloadRequest):
         validate_host_and_port(req.host, req.port)
         return await models_svc.unload_model(req.model_id, req.host, req.port)
     except Exception as e:
-        logger.error(f"Model Unload failed: {e}")
-        raise HTTPException(status_code=500, detail=f"Model unload failed: {str(e)}")
+        handle_api_exception(e)
 
 @router.post("/model/registry", deprecated=True)
 async def register_model(req: ModelRegisterRequest):

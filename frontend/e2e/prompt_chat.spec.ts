@@ -1,55 +1,50 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Prompt Engine Chat Validation', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/prompt');
-  });
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/lmstudio/models*', route => route.fulfill({
+    json: { models: [{ model_id: 'fixture', model_name: 'Fixture', loaded: true }] },
+  }));
+  await page.goto('/prompt');
+});
 
-  test('should allow entering chat mode', async ({ page }) => {
-    // Initial state: Restructure mode
-    await expect(page.getByText('Semantic Restructuring Interface')).toBeVisible();
-    
-    // Click Enter Chat Mode
-    await page.getByRole('button', { name: /Enter Chat Mode/i }).click();
-    
-    // Verify Chat mode UI
-    await expect(page.getByText('Interactive Hardware-Aware Chat')).toBeVisible();
-    await expect(page.getByText('SysAware Assistant')).toBeVisible();
-  });
+test('sends saved system instructions with the first chat message', async ({ page }) => {
+  await page.route('**/api/chat/stream', route => route.fulfill({
+    contentType: 'text/event-stream',
+    body: 'data: {"content":"Fixture chat response"}\n\ndata: {"status":"done"}\n\n',
+  }));
+  await page.getByRole('button', { name: 'Open Chat' }).click();
+  await page.getByTitle('System Instructions').click();
+  await page.getByPlaceholder(/CUDA engineer/).fill('Use concise responses.');
+  await page.getByRole('button', { name: /save/i }).click();
+  await page.getByPlaceholder('Ask SysAware').fill('What is VRAM?');
 
-  test('should send a message and receive a streamed response', async ({ page }) => {
-    await page.getByRole('button', { name: /Enter Chat Mode/i }).click();
-    
-    const input = page.getByPlaceholder('Ask anything about your model or hardware...');
-    await input.fill('What is my current VRAM bandwidth?');
-    await page.getByRole('button', { name: /Send/i }).click(); // Send icon button
+  const sent = page.waitForRequest('**/api/chat/stream');
+  await page.getByRole('button', { name: 'Send Message' }).click();
+  expect((await sent).postDataJSON().messages).toEqual([
+    { role: 'system', content: 'Use concise responses.' },
+    { role: 'user', content: 'What is VRAM?' },
+  ]);
+  await expect(page.getByText('Fixture chat response')).toBeVisible();
+});
 
-    // Check for user message
-    await expect(page.getByText('What is my current VRAM bandwidth?')).toBeVisible();
+test('toggles the conversation sidebar and returns to the lab', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open Chat' }).click();
+  await expect(page.getByTitle('New Conversation')).toBeVisible();
+  await page.getByTitle('Toggle sidebar').click();
+  await expect(page.getByTitle('New Conversation')).toBeHidden();
+  await page.getByTitle('Close Chat').click();
+  await expect(page.getByRole('button', { name: 'Optimize Flow' })).toBeVisible();
+});
 
-    // Check for streamed assistant response (contains hardware recommendations)
-    await expect(page.getByText(/I am currently optimized for your hardware/i)).toBeVisible({ timeout: 10000 });
-  });
-
-  test('should toggle the optimizer sidebar in chat mode', async ({ page }) => {
-    await page.getByRole('button', { name: /Enter Chat Mode/i }).click();
-    
-    // Sidebar should be open by default (Desktop)
-    await expect(page.getByText('Runtime Stats')).toBeVisible();
-    
-    // Click toggle button (icon only, we'll use locator by component structure if needed, or by test-id)
-    // In our code: <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} ...> <SidebarIcon ... /> </button>
-    // Let's try finding by the icon component or class if possible, or just the 2nd button in the header
-    const sidebarToggle = page.locator('button').filter({ has: page.locator('svg') }).nth(2); // 1st is Enter Chat, 2nd is Trash, 3rd is Sidebar toggle
-    // Wait, the header has: 1. Exit Chat button. 2. Trash icon button. 3. Sidebar icon button.
-    
-    // Better locator:
-    const sidebarBtn = page.getByRole('button').filter({ hasText: '' }).nth(2); // The one with no text but icon
-    
-    // Let's just click it
-    await sidebarBtn.click();
-    
-    // Verify sidebar is hidden
-    await expect(page.getByText('Runtime Stats')).not.toBeVisible();
-  });
+test('shows the optimization error and keeps the original prompt on failure', async ({ page }) => {
+  await page.route('**/api/prompt/optimize', route => route.fulfill({
+    status: 503,
+    json: { detail: 'Optimizer unavailable' },
+  }));
+  const input = page.getByPlaceholder('Enter a prompt to analyze and optimize...');
+  await input.fill('Test this prompt.');
+  await page.getByRole('button', { name: 'Optimize Flow' }).click();
+  await expect(page.getByText('Optimizer unavailable')).toBeVisible();
+  await expect(input).toHaveValue('Test this prompt.');
+  await expect(page.getByRole('button', { name: 'Inject to Chat' })).toBeHidden();
 });

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 class AnalyzeRequest(BaseModel):
@@ -97,6 +99,8 @@ class RuntimeTuneRequest(BaseModel):
     model_id: str
     source: str  # lms, ollama, olx
     system_profile: dict
+    host: str = "127.0.0.1"
+    port: int | None = None
 
 class InferenceEstimateRequest(BaseModel):
     hardware_specs: dict
@@ -112,3 +116,4 @@ class ChatRequest(BaseModel):
     host: str = "127.0.0.1"
     port: int = 1234
     stream: bool = True
+    runtime: Literal["lmstudio", "ollama"] | None = None

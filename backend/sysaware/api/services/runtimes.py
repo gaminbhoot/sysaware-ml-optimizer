@@ -1,3 +1,5 @@
+from contextlib import aclosing
+
 import anyio
 from sysaware.infrastructure.clients import lmstudio as lms
 from sysaware.infrastructure.clients import ollama as ollama
@@ -50,8 +52,9 @@ async def unload_ollama_model(host: str, port: int, model_id: str | None) -> boo
     return await anyio.to_thread.run_sync(client.unload_model, model_id)
 
 # --- Chat Stream helper ---
-async def chat_stream(host: str, port: int, messages: list, model_id: str | None, timeout: int):
-    """Yield updates from proxied chat stream process."""
-    args = (port, host, messages, model_id)
-    async for update in run_generator_in_process(timeout, "chat_worker", args):
-        yield update
+async def chat_stream(host: str, port: int, messages: list, model_id: str | None, timeout: int, runtime: str | None = None):
+    """Yield updates from the runtime chat stream."""
+    args = (port, host, messages, model_id, runtime)
+    async with aclosing(run_generator_in_process(timeout, "chat_worker", args)) as updates:
+        async for update in updates:
+            yield update

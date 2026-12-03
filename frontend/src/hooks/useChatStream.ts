@@ -1,13 +1,16 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api } from '../lib/api';
 import { parseThinkingTags } from '../lib/thinking';
-import type { Message, Conversation } from '../types';
+import type { Message, Conversation, ModelAnalysis, Runtime } from '../types';
 
 interface UseChatStreamProps {
   currentChatId: string | null;
   chatHistory: Message[];
   selectedModel: string;
-  modelAnalysis: any;
+  modelAnalysis: ModelAnalysis | null;
+  systemPrompt: string;
+  isInitialState: boolean;
+  runtime: Runtime;
   lmStudioHost: string;
   lmStudioPort: number;
   updateActiveChatMessages: (newMessages: Message[]) => void;
@@ -20,6 +23,9 @@ export function useChatStream({
   chatHistory,
   selectedModel,
   modelAnalysis,
+  systemPrompt,
+  isInitialState,
+  runtime,
   lmStudioHost,
   lmStudioPort,
   updateActiveChatMessages,
@@ -48,17 +54,7 @@ export function useChatStream({
     setIsTyping(true);
 
     const requestHistory = [...historyToSend];
-    // Find active chat to append system prompt if it exists
-    let systemPrompt = '';
-    setConversations(prev => {
-      const active = prev.find(c => c.id === currentChatId);
-      if (active?.systemPrompt) {
-        systemPrompt = active.systemPrompt;
-      }
-      return prev;
-    });
-
-    if (systemPrompt) {
+    if (systemPrompt.trim()) {
       requestHistory.unshift({ role: 'system', content: systemPrompt });
     }
 
@@ -97,7 +93,9 @@ export function useChatStream({
         selectedModel || modelAnalysis?.model_id || modelAnalysis?.model_name || 'default',
         lmStudioHost || '127.0.0.1',
         lmStudioPort || 1234,
+        runtime,
         (data) => {
+          if (controller.signal.aborted) return;
           // Unified error handling — backend may send {error} or {status:'error',detail}
           const errMsg = data?.error || (data?.status === 'error' ? (data?.detail || data?.message) : null);
           if (errMsg) {
@@ -105,7 +103,7 @@ export function useChatStream({
             addNotification({ type: 'error', title: 'Model Error', message: String(errMsg).slice(0, 300) });
             applyAssistantUpdate({
               role: 'assistant',
-              content: `⚠️ ${errMsg}\n\nTip: Check LM Studio is running (http://${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}), a model is loaded, and you've selected a valid model in the dropdown.`,
+              content: `⚠️ ${errMsg}\n\nCheck that ${runtime === 'ollama' ? 'Ollama' : 'LM Studio'} is running and the selected model is available.`,
               thinking: '',
               isThinking: false
             });
@@ -194,7 +192,7 @@ export function useChatStream({
           const backendUrl = `${window.location.protocol}//${window.location.hostname}:8000`;
           const hint = isFetchFail
             ? `Backend isn't running. Start it in a terminal:\n  PYTHONPATH=backend python backend/sysaware/server.py\nThen verify ${backendUrl}/api/health is reachable.`
-            : `Verify backend is running on ${backendUrl} and LM Studio is running with Local Server ON at ${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}.`;
+            : `Verify the configured runtime is running at ${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}.`;
           const errMsg: Message = { role: 'assistant', content: `⚠️ Connection failed: ${friendlyMsg}\n\n${hint}`, thinking: '', isThinking: false };
           setConversations(prev => prev.map(c => {
             if (c.id === currentChatId) {
@@ -207,24 +205,26 @@ export function useChatStream({
         }
       }
     } finally {
-      setIsTyping(false);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        setIsTyping(false);
+        abortControllerRef.current = null;
+      }
     }
-  }, [currentChatId, selectedModel, modelAnalysis, lmStudioHost, lmStudioPort, updateActiveChatMessages, setConversations, addNotification]);
+  }, [currentChatId, selectedModel, modelAnalysis, systemPrompt, runtime, lmStudioHost, lmStudioPort, updateActiveChatMessages, setConversations, addNotification]);
 
   const handleSendMessage = useCallback(async (chatInput: string, clearInput: () => void, customMsg?: string) => {
     const text = customMsg || chatInput;
     if (!text.trim() || !currentChatId) return;
 
     const userMsg: Message = { role: 'user', content: text };
-    const updatedHistory = [...chatHistory, userMsg];
+    const updatedHistory = [...(isInitialState ? [] : chatHistory), userMsg];
     if (!customMsg) {
       clearInput();
     }
 
     updateActiveChatMessages(updatedHistory);
     await triggerChatStream(updatedHistory);
-  }, [currentChatId, chatHistory, updateActiveChatMessages, triggerChatStream]);
+  }, [currentChatId, chatHistory, isInitialState, updateActiveChatMessages, triggerChatStream]);
 
   const stopGeneration = useCallback(() => {
     if (abortControllerRef.current) {

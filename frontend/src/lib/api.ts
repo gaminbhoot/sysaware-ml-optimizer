@@ -1,6 +1,9 @@
 import { readSSEStream } from './sse';
 import type {
   SystemProfile,
+  DiagnosticFinding,
+  RuntimeTuningEvent,
+  Runtime,
   ModelAnalysis,
   Strategy,
   TelemetryReport,
@@ -8,6 +11,16 @@ import type {
   ModelRecommendation,
   Message
 } from '../types';
+
+type DiagnosticEvent =
+  | { status: 'analyzing'; message: string }
+  | { status: 'complete'; findings: DiagnosticFinding[] };
+type StreamError = { status: 'error'; detail: string };
+
+export interface PromptResult {
+  optimized_prompt: string;
+  removed_words: string[];
+}
 
 export class ApiError extends Error {
   status: number;
@@ -18,8 +31,38 @@ export class ApiError extends Error {
   }
 }
 
+let lastPromptedKey: string | undefined;
+
+export async function fetchApi(path: string, init?: RequestInit): Promise<Response> {
+  const url = new URL(path, window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/')) {
+    throw new TypeError('Expected a SysAware API route on this origin.');
+  }
+
+  const send = (key: string) => {
+    const headers = new Headers(init?.headers);
+    if (key) headers.set('X-API-Key', key);
+    return fetch(path, { ...init, headers, redirect: 'error' });
+  };
+
+  const key = sessionStorage.getItem('sysaware_api_key') || '';
+  const response = await send(key);
+  if (response.status !== 401 || init?.signal?.aborted) return response;
+
+  const currentKey = sessionStorage.getItem('sysaware_api_key') || '';
+  if (currentKey && currentKey !== key) return send(currentKey);
+  if (lastPromptedKey === key) return response;
+
+  lastPromptedKey = key;
+  const newKey = window.prompt('Enter your SysAware API key to continue.')?.trim();
+  if (!newKey) return response;
+  sessionStorage.setItem('sysaware_api_key', newKey);
+  lastPromptedKey = newKey;
+  return send(newKey);
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetchApi(url, init);
   if (!res.ok) {
     let errorDetail = 'An error occurred';
     try {
@@ -41,6 +84,20 @@ async function postRuntimeAction<T>(action: 'load' | 'unload' | 'sync', runtime:
   });
 }
 
+async function readModelStream<T extends DiagnosticEvent | RuntimeTuningEvent>(
+  response: Response,
+  onData: (event: T) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  let completed = false;
+  await readSSEStream<T | StreamError>(response, (event) => {
+    if (event.status === 'error') throw new Error(event.detail);
+    if (event.status === 'complete') completed = true;
+    onData(event);
+  }, signal);
+  if (!completed) throw new Error('The stream ended before completion.');
+}
+
 export const api = {
   // System Profiler
   async getSystemProfile(): Promise<SystemProfile> {
@@ -55,7 +112,8 @@ export const api = {
   },
 
   async listRuntimeModels(runtime: 'lmstudio' | 'ollama', host: string, port: number): Promise<ModelAnalysis[]> {
-    const data = await request<{ status: string; models: ModelAnalysis[] }>(`/api/${runtime}/models?host=${host}&port=${port}`);
+    const query = new URLSearchParams({ host, port: String(port) });
+    const data = await request<{ status: string; models: ModelAnalysis[] }>(`/api/${runtime}/models?${query}`);
     return data.models || [];
   },
 
@@ -73,8 +131,8 @@ export const api = {
   },
 
   // Prompt Optimization
-  async optimizePrompt(prompt: string, intent: string): Promise<{ status: string; result?: { optimized_prompt: string; [key: string]: any } }> {
-    return request<{ status: string; result?: { optimized_prompt: string; [key: string]: any } }>('/api/prompt/optimize', {
+  async optimizePrompt(prompt: string, intent: string): Promise<{ status: string; result?: PromptResult }> {
+    return request<{ status: string; result?: PromptResult }>('/api/prompt/optimize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, intent })
@@ -136,35 +194,30 @@ export const api = {
     return data;
   },
 
-  async unloadModel(modelId?: string): Promise<void> {
-    await request<void>('/api/model/unload', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model_id: modelId || null })
-    });
-  },
-
   // Streams
-  async streamDiagnostic(modelPath: string, unsafeLoad: boolean, onData: (data: any) => void, signal?: AbortSignal): Promise<void> {
-    const res = await fetch('/api/diagnose/custom/stream', {
+  async streamDiagnostic(modelPath: string, unsafeLoad: boolean, onData: (event: DiagnosticEvent) => void, signal?: AbortSignal): Promise<void> {
+    const res = await fetchApi('/api/diagnose/custom/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model_path: modelPath, unsafe_load: unsafeLoad }),
       signal
     });
     if (!res.ok) throw new ApiError(res.status, 'Diagnostic stream connection failed');
-    await readSSEStream(res, onData, signal);
+    await readModelStream(res, onData, signal);
   },
 
-  async streamRuntimeTune(modelId: string, source: string, systemProfile: SystemProfile | null | any, onData: (data: any) => void, signal?: AbortSignal): Promise<void> {
-    const res = await fetch('/api/tune/runtime/stream', {
+  async streamRuntimeTune(modelId: string, connection: NonNullable<ModelAnalysis['runtimeConnection']>, onData: (event: RuntimeTuningEvent) => void, signal?: AbortSignal): Promise<void> {
+    const res = await fetchApi('/api/tune/runtime/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model_id: modelId, source, system_profile: systemProfile }),
+      body: JSON.stringify({
+        model_id: modelId, source: connection.runtime, host: connection.host,
+        port: connection.port, system_profile: {},
+      }),
       signal
     });
     if (!res.ok) throw new ApiError(res.status, 'Runtime tuning stream connection failed');
-    await readSSEStream(res, onData, signal);
+    await readModelStream(res, onData, signal);
   },
 
   async streamChat(
@@ -172,10 +225,11 @@ export const api = {
     modelId: string | null,
     host: string,
     port: number,
+    runtime: Runtime,
     onData: (data: any) => void,
     signal?: AbortSignal
   ): Promise<void> {
-    const res = await fetch('/api/chat/stream', {
+    const res = await fetchApi('/api/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -183,6 +237,7 @@ export const api = {
         model_id: modelId,
         host,
         port,
+        runtime,
         stream: true
       }),
       signal
