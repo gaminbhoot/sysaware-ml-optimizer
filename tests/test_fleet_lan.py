@@ -270,3 +270,100 @@ def test_discovery_skips_unrelated_datagrams(monkeypatch):
     assert discovery.discover_server() == "http://127.0.0.1:18800"
     assert get.call_args.args == ("http://127.0.0.1:18800/api/health",)
     assert "headers" not in get.call_args.kwargs
+
+
+def test_report_survives_lost_acknowledgement(isolated_db, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    import requests
+    from sysaware import cli
+    from sysaware.api.services import telemetry
+    from sysaware.infrastructure import fleet_outbox
+    from sysaware.server import app
+
+    hub = "http://testserver"
+    queue_path = tmp_path / "outbox.db"
+    monkeypatch.setenv("SYSAWARE_FLEET_OUTBOX_PATH", str(queue_path))
+    client = TestClient(app)
+    publish = AsyncMock()
+    monkeypatch.setattr(telemetry.broker, "publish", publish)
+    deliveries = []
+
+    def post(url, *, json, headers, **kwargs):
+        result = client.post(url, json=json, headers=headers)
+        assert result.status_code == 200
+        deliveries.append(json["report_id"])
+        if len(deliveries) == 1:
+            raise requests.Timeout("acknowledgement was lost")
+        return result
+
+    monkeypatch.setattr(requests, "post", post)
+    cli.report_telemetry(hub, {
+        "system_profile": {"cpu_cores": 8},
+        "goal": "balanced",
+        "best_result": {"latency_range_ms": [2, 3], "memory_mb": 8},
+    })
+    assert queue_path.is_file()
+    with sqlite3.connect(queue_path) as conn:
+        assert conn.execute("SELECT report_id FROM reports").fetchone() == (deliveries[0],)
+    assert len(client.get("/api/telemetry/history").json()["history"]) == 1
+    assert fleet_outbox.flush_reports("http://another-hub", {}) == set()
+    assert fleet_outbox.flush_reports(hub, cli._get_headers()) == {deliveries[0]}
+    assert deliveries[0] == deliveries[1]
+    assert fleet_outbox.flush_reports(hub, cli._get_headers()) == set()
+    assert len(client.get("/api/telemetry/history").json()["history"]) == 1
+    assert client.get("/api/fleet/active").json()["nodes"] == []
+    publish.assert_awaited_once()
+
+    assert client.delete("/api/telemetry/history", headers={"X-API-Key": "admin_test_key"}).status_code == 200
+    assert client.post("/api/telemetry/ingest", json={
+        "report_id": deliveries[0], "machine_id": "worker", "hardware_profile": {},
+        "goal": "balanced", "latency_range": [2, 3], "memory_mb": 8,
+    }).status_code == 200
+    assert client.get("/api/telemetry/history").json()["history"] == []
+
+
+def test_idle_monitor_keeps_node_online_without_renewing_benchmark(isolated_db):
+    from sysaware.infrastructure import store
+    from sysaware.server import app
+
+    client = TestClient(app)
+    heartbeat = "/api/telemetry/heartbeat"
+    assert client.post(heartbeat, json={
+        "machine_id": "worker", "status": "benchmarking", "hardware_profile": {"cpu_cores": 8}
+    }).status_code == 200
+    assert client.post(heartbeat, json={"machine_id": "worker", "status": None}).status_code == 200
+    node = client.get("/api/fleet/active").json()["nodes"][0]
+    assert node["status"] == "benchmarking"
+    assert node["hardware_profile"] == {"cpu_cores": 8}
+
+    with store.get_db() as conn:
+        conn.execute("UPDATE fleet_nodes SET activity_seen = '2001-01-01T00:00:00+00:00'")
+        conn.commit()
+    assert client.post(heartbeat, json={"machine_id": "worker", "status": None}).status_code == 200
+    node = client.get("/api/fleet/active").json()["nodes"][0]
+    assert node["status"] == "idle"
+
+
+def test_fleet_db_upgrade_preserves_existing_rows(tmp_path, monkeypatch):
+    from sysaware.infrastructure import store
+
+    old_db = tmp_path / "previous.db"
+    with sqlite3.connect(old_db) as conn:
+        conn.execute("""
+            CREATE TABLE telemetry (
+                id INTEGER PRIMARY KEY, machine_id TEXT, model_hash TEXT, hardware_profile TEXT, goal TEXT,
+                latency_range TEXT, memory_mb REAL, decode_tokens_per_sec REAL, prefill_latency_ms REAL,
+                timestamp TEXT, last_seen TEXT
+            )
+        """)
+        conn.execute("INSERT INTO telemetry (machine_id, hardware_profile, latency_range) VALUES ('old', '{}', '[2, 3]')")
+        conn.execute("CREATE TABLE fleet_nodes (machine_id TEXT PRIMARY KEY, hardware_profile TEXT, status TEXT, last_seen TEXT)")
+        conn.execute("INSERT INTO fleet_nodes VALUES ('old', '{}', 'idle', '2001-01-01T00:00:00+00:00')")
+
+    monkeypatch.setattr(store, "DB_PATH", str(old_db))
+    store.init_db()
+    store.init_db()
+    assert store.get_recent_telemetry()[0]["machine_id"] == "old"
+    assert store.get_recent_telemetry()[0]["report_id"] is None
+    with store.get_db() as conn:
+        assert conn.execute("SELECT activity_seen = last_seen FROM fleet_nodes").fetchone()[0] == 1

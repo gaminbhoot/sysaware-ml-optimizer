@@ -28,7 +28,9 @@ async def ingest_telemetry(report: TelemetryReport):
             report.model_hash,
             report.decode_tokens_per_sec,
             report.prefill_latency_ms,
-            report.model_dump()
+            report.model_dump(mode="json"),
+            str(report.report_id) if report.report_id else None,
+            report.recorded_at,
         )
     except Exception as e:
         handle_api_exception(e)

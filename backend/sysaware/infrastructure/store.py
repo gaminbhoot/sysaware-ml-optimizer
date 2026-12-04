@@ -1,7 +1,7 @@
 import sqlite3
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path
 from sysaware.api import config
@@ -66,6 +66,7 @@ def get_db():
 
 def init_db():
     with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         cursor = conn.cursor()
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS telemetry (
@@ -79,9 +80,13 @@ def init_db():
                 decode_tokens_per_sec REAL,
                 prefill_latency_ms REAL,
                 timestamp DATETIME,
-                last_seen DATETIME
+                last_seen DATETIME,
+                report_id TEXT
             )
         """)
+        if not any(row["name"] == "report_id" for row in cursor.execute("PRAGMA table_info(telemetry)")):
+            cursor.execute("ALTER TABLE telemetry ADD COLUMN report_id TEXT")
+        cursor.execute("CREATE TABLE IF NOT EXISTS telemetry_receipts (report_id TEXT PRIMARY KEY)")
         
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS blacklist (
@@ -98,9 +103,13 @@ def init_db():
                 machine_id TEXT PRIMARY KEY,
                 hardware_profile TEXT,
                 status TEXT,
-                last_seen DATETIME
+                last_seen DATETIME,
+                activity_seen DATETIME
             )
         """)
+        if not any(row["name"] == "activity_seen" for row in cursor.execute("PRAGMA table_info(fleet_nodes)")):
+            cursor.execute("ALTER TABLE fleet_nodes ADD COLUMN activity_seen DATETIME")
+            cursor.execute("UPDATE fleet_nodes SET activity_seen = last_seen")
         
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS pending_nodes (
@@ -202,10 +211,9 @@ def mark_node_active(machine_id):
         """, (machine_id, now))
         cursor.execute("""
             INSERT INTO fleet_nodes (machine_id, hardware_profile, status, last_seen)
-            VALUES (?, '{}', 'active', ?)
+            VALUES (?, '{}', 'idle', ?)
             ON CONFLICT(machine_id) DO UPDATE SET
-                last_seen = excluded.last_seen,
-                status = excluded.status
+                last_seen = excluded.last_seen
         """, (machine_id, now))
         conn.commit()
 
@@ -229,46 +237,19 @@ def get_node_join_status(machine_id) -> str:
 
 def update_heartbeat(machine_id, hardware_profile=None, status="idle"):
     now = datetime.now(timezone.utc).isoformat()
-    # Fleet membership is authoritative — update it first, independent of telemetry.
-    # Telemetry UPDATE is best-effort and must not block fleet persistence.
-    try:
-        with get_db() as conn:
-            cursor = conn.cursor()
-            if hardware_profile is not None:
-                cursor.execute("""
-                    INSERT INTO fleet_nodes (machine_id, hardware_profile, status, last_seen)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(machine_id) DO UPDATE SET
-                        hardware_profile = excluded.hardware_profile,
-                        status = excluded.status,
-                        last_seen = excluded.last_seen
-                """, (machine_id, json.dumps(hardware_profile), status, now))
-            else:
-                # Preserve existing hardware_profile when None is passed (keep node alive with last known profile)
-                cursor.execute("SELECT hardware_profile FROM fleet_nodes WHERE machine_id = ?", (machine_id,))
-                row = cursor.fetchone()
-                if row is None:
-                    # No prior fleet entry — create with empty profile so node is visible
-                    cursor.execute("""
-                        INSERT INTO fleet_nodes (machine_id, hardware_profile, status, last_seen)
-                        VALUES (?, '{}', ?, ?)
-                    """, (machine_id, status, now))
-                else:
-                    cursor.execute("""
-                        UPDATE fleet_nodes SET last_seen = ?, status = ? WHERE machine_id = ?
-                    """, (now, status, machine_id))
-            conn.commit()
-    except Exception:
-        # Fleet persistence failure is critical — re-raise so caller sees it
-        raise
-    # Best-effort telemetry liveness update — never block fleet membership
-    try:
-        with get_db() as conn2:
-            cur2 = conn2.cursor()
-            cur2.execute("UPDATE telemetry SET last_seen = ? WHERE machine_id = ?", (now, machine_id))
-            conn2.commit()
-    except Exception:
-        pass
+    profile = json.dumps(hardware_profile) if hardware_profile is not None else None
+    activity_seen = now if status is not None else None
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO fleet_nodes (machine_id, hardware_profile, status, last_seen, activity_seen)
+            VALUES (?, COALESCE(?, '{}'), COALESCE(?, 'idle'), ?, ?)
+            ON CONFLICT(machine_id) DO UPDATE SET
+                hardware_profile = COALESCE(?, fleet_nodes.hardware_profile),
+                status = COALESCE(?, fleet_nodes.status),
+                last_seen = excluded.last_seen,
+                activity_seen = COALESCE(excluded.activity_seen, fleet_nodes.activity_seen)
+        """, (machine_id, profile, status, now, activity_seen, profile, status))
+        conn.commit()
     return now
 
 def get_active_nodes(minutes=None):
@@ -279,14 +260,16 @@ def get_active_nodes(minutes=None):
             minutes = int(SYSAWARE_FLEET_LIVENESS_MIN)
         except Exception:
             minutes = 5
-    from datetime import timedelta as _td
-    cutoff = (datetime.now(timezone.utc) - _td(minutes=minutes)).isoformat()
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT * FROM fleet_nodes 
+            SELECT machine_id, hardware_profile, last_seen,
+                CASE WHEN status = 'benchmarking' AND activity_seen <= ?
+                    THEN 'idle' ELSE status END AS status
+            FROM fleet_nodes
             WHERE last_seen > ?
-        """, (cutoff,))
+        """, (cutoff, cutoff))
         rows = cursor.fetchall()
         
         results = []
@@ -333,13 +316,22 @@ def get_blacklist():
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
 
-def insert_telemetry(machine_id, hardware_profile, goal, latency_range, memory_mb, model_hash="unknown", decode_tokens_per_sec=None, prefill_latency_ms=None):
+def insert_telemetry(machine_id, hardware_profile, goal, latency_range, memory_mb, model_hash="unknown", decode_tokens_per_sec=None, prefill_latency_ms=None, report_id=None, recorded_at=None):
     with get_db() as conn:
         cursor = conn.cursor()
-        now = datetime.now(timezone.utc).isoformat()
+        if report_id is not None:
+            cursor.execute("""
+                INSERT INTO telemetry_receipts (report_id) VALUES (?)
+                ON CONFLICT(report_id) DO NOTHING
+            """, (report_id,))
+            if cursor.rowcount == 0:
+                return None
+
+        now = datetime.now(timezone.utc)
+        timestamp = min(now, recorded_at).astimezone(timezone.utc).isoformat() if recorded_at else now.isoformat()
         cursor.execute("""
-            INSERT INTO telemetry (machine_id, model_hash, hardware_profile, goal, latency_range, memory_mb, decode_tokens_per_sec, prefill_latency_ms, timestamp, last_seen)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO telemetry (machine_id, model_hash, hardware_profile, goal, latency_range, memory_mb, decode_tokens_per_sec, prefill_latency_ms, timestamp, last_seen, report_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             machine_id,
             model_hash,
@@ -349,26 +341,27 @@ def insert_telemetry(machine_id, hardware_profile, goal, latency_range, memory_m
             memory_mb,
             decode_tokens_per_sec,
             prefill_latency_ms,
-            now,
-            now
+            timestamp,
+            now.isoformat(),
+            report_id
         ))
-        report_id = cursor.lastrowid
+        row_id = cursor.lastrowid
         # Keep only the last 5000 telemetry records to prevent database bloat
         cursor.execute("""
             DELETE FROM telemetry 
             WHERE id NOT IN (
                 SELECT id FROM telemetry 
-                ORDER BY timestamp DESC 
+                ORDER BY timestamp DESC, id DESC
                 LIMIT 5000
             )
         """)
         conn.commit()
-        return {"id": report_id, "timestamp": now, "last_seen": now}
+        return {"id": row_id, "timestamp": timestamp, "last_seen": now.isoformat()}
 
 def get_recent_telemetry(limit=50, offset=0):
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM telemetry ORDER BY timestamp DESC LIMIT ? OFFSET ?", (limit, offset))
+        cursor.execute("SELECT * FROM telemetry ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?", (limit, offset))
         rows = cursor.fetchall()
         
         results = []

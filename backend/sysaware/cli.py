@@ -1,14 +1,17 @@
 import argparse
 import json
+import sqlite3
 import sys
 import select
+import time
 import requests
 import platform
 import threading
 from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
 # Ensure the backend directory is in sys.path and package context is set for direct execution
 if __name__ == "__main__" and __package__ is None:
@@ -47,6 +50,7 @@ from .core.autotuner import autotune
 from .core.validation import ValidationError, set_global_seed, validate_goal
 from .core.utils import calculate_model_hash
 from .infrastructure.memoization import get_cached_strategy, save_strategy_to_cache
+from .infrastructure.fleet_outbox import flush_reports, queue_report
 from .core.autodiscovery import discover_server
 from .core.tui import SysAwareTUI, render_final_table, Live, box
 from .core.exporter import export_deployment_artifacts
@@ -75,35 +79,63 @@ def check_approval(server_url: str, machine_id: str):
     """
 	return True
 
+def send_heartbeat(server_url: str, machine_id: str, profile: SystemProfile, status: str | None) -> bool:
+	try:
+		response = requests.post(
+			f"{server_url.rstrip('/')}/api/telemetry/heartbeat",
+			json={"machine_id": machine_id, "hardware_profile": profile, "status": status},
+			headers=_get_headers(), timeout=5, allow_redirects=False,
+		)
+		if response.status_code == 200:
+			return True
+		logger.warning("Fleet heartbeat failed with HTTP %s", response.status_code)
+	except requests.RequestException as exc:
+		logger.warning("Fleet heartbeat failed: %s", exc)
+	return False
+
+
+def join_fleet(server_url: str, machine_id: str) -> Literal["approved", "unavailable", "rejected"]:
+	try:
+		response = requests.post(
+			f"{server_url.rstrip('/')}/api/fleet/join/request",
+			json={"machine_id": machine_id}, headers=_get_headers(), timeout=5, allow_redirects=False,
+		)
+		if response.status_code == 401:
+			logger.error("API key mismatch with Fleet hub at %s (401). Set SYSAWARE_API_KEY to match the hub.", server_url)
+			return "rejected"
+		if response.status_code != 200:
+			logger.warning("Fleet join at %s returned HTTP %s", server_url, response.status_code)
+			return "unavailable" if response.status_code >= 500 or response.status_code == 429 else "rejected"
+		join = response.json()
+		if isinstance(join, dict) and join.get("status") == "approved":
+			logger.info("Joined Fleet at %s", server_url)
+			return "approved"
+		logger.warning("Fleet hub at %s did not approve the join.", server_url)
+		return "rejected"
+	except ValueError:
+		logger.warning("Fleet hub at %s did not return a valid join response.", server_url)
+		return "rejected"
+	except requests.RequestException as exc:
+		logger.warning("Could not reach Fleet hub at %s: %s", server_url, exc)
+		return "unavailable"
+
+
 def start_heartbeat(server_url: str, machine_id: str, profile: SystemProfile) -> Callable[[], None]:
 	"""Send run-scoped heartbeats and return the callback that marks the run finished."""
-	heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
 	stop = threading.Event()
-
-	def send(status: str) -> None:
-		try:
-			response = requests.post(
-				heartbeat_url,
-				json={"machine_id": machine_id, "hardware_profile": profile, "status": status},
-				headers=_get_headers(),
-				timeout=5,
-			)
-			response.raise_for_status()
-		except requests.RequestException as exc:
-			logger.warning("Fleet heartbeat failed for %s: %s", status, exc)
 
 	def heartbeat_loop() -> None:
 		while not stop.wait(30):
-			send("benchmarking")
+			send_heartbeat(server_url, machine_id, profile, "benchmarking")
 
-	send("benchmarking")
+	send_heartbeat(server_url, machine_id, profile, "benchmarking")
 	thread = threading.Thread(target=heartbeat_loop, daemon=True)
 	thread.start()
 
 	def finish() -> None:
 		stop.set()
 		thread.join()
-		send("idle")
+		send_heartbeat(server_url, machine_id, profile, "idle")
 
 	return finish
 
@@ -150,10 +182,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 	parser = argparse.ArgumentParser(
 		description="SysAware ML Optimizer CLI",
 	)
-	parser.add_argument(
+	mode = parser.add_mutually_exclusive_group(required=True)
+	mode.add_argument(
 		"--model-path",
-		required=True,
-		help="Path to a local .pt or .pth model file",
+		help="Path to a local checkpoint or model directory",
+	)
+	mode.add_argument(
+		"--fleet-monitor",
+		action="store_true",
+		help="Keep this node visible and send queued benchmarks while the process runs",
 	)
 	parser.add_argument(
 		"--goal",
@@ -207,11 +244,23 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 		choices=list(VIRTUAL_HARDWARE.keys()),
 		help="Simulate performance on virtual target hardware",
 	)
-	return parser.parse_args(argv)
+	args = parser.parse_args(argv)
+	if args.server:
+		try:
+			url = urlsplit(args.server)
+			valid = (
+				url.scheme in {"http", "https"} and url.hostname and url.port != 0
+				and not (url.username or url.password or url.query or url.fragment)
+			)
+		except ValueError:
+			valid = False
+		if not valid:
+			parser.error("--server must be an HTTP(S) hub URL without credentials, a query, or a fragment")
+	return args
 
 
 def report_telemetry(server_url: str, report: dict[str, Any]) -> None:
-	"""Post the final report to the Fleet hub."""
+	"""Persist the completed report before attempting delivery."""
 	# Clean up report for transmission
 	payload = {
 		"machine_id": f"{platform.node()}_{platform.system()}",
@@ -225,14 +274,39 @@ def report_telemetry(server_url: str, report: dict[str, Any]) -> None:
 	}
 
 	try:
-		ingest_url = f"{server_url.rstrip('/')}/api/telemetry/ingest"
-		response = requests.post(ingest_url, json=payload, headers=_get_headers(), timeout=5)
-		if response.status_code == 200:
-			logger.info(f"Successfully reported telemetry to {ingest_url}")
+		report_id = queue_report(server_url, payload)
+		if report_id in flush_reports(server_url, _get_headers()):
+			logger.info("Delivered Fleet benchmark to %s", server_url)
 		else:
-			logger.warning(f"Failed to report telemetry. Server returned {response.status_code}")
-	except Exception as e:
-		logger.warning(f"Could not connect to telemetry server {server_url}: {e}")
+			logger.info("Fleet report %s is saved locally for %s.", report_id, server_url)
+	except (OSError, sqlite3.Error, ValueError) as exc:
+		logger.error("Could not save or deliver Fleet telemetry: %s", exc)
+
+
+def monitor_fleet(server_url: str | None) -> int:
+	profile = get_system_profile()
+	machine_id = _get_headers()["X-Machine-ID"]
+	joined = False
+	try:
+		while True:
+			if not server_url:
+				server_url = discover_server()
+			if server_url and not joined:
+				result = join_fleet(server_url, machine_id)
+				if result == "rejected":
+					return 2
+				joined = result == "approved"
+			if server_url and joined:
+				# Renew presence without replacing an active benchmark's status.
+				joined = send_heartbeat(server_url, machine_id, profile, None)
+				if joined:
+					try:
+						flush_reports(server_url, _get_headers())
+					except (OSError, sqlite3.Error) as exc:
+						logger.error("Could not read the local Fleet queue: %s", exc)
+			time.sleep(30)
+	except KeyboardInterrupt:
+		return 0
 
 
 from .infrastructure.model_loader import load_model_from_path
@@ -292,47 +366,25 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 	with Live(tui.layout, refresh_per_second=4, screen=not args.json, console=live_console), ExitStack() as fleet:
 		# Server discovery: explicit --server always wins; UDP is opportunistic only.
 		# Never silently fall back to localhost on a remote client.
-		discovered_via_udp = False
 		if not server_url:
 			discovered = discover_server()
 			if discovered:
 				server_url = discovered
-				discovered_via_udp = True
 				logger.info(f"Discovery found {server_url} via UDP")
 			else:
 				logger.info("No Fleet server discovered via UDP. Running in standalone mode. Use --server http://<SERVER-LAN-IP>:8000 to join a Fleet.")
 
-		# Handle join request — auto-approved by the hub so no blocking wait.
+		joined = False
 		if server_url:
-			try:
-				join_url = f"{server_url.rstrip('/')}/api/fleet/join/request"
-				response = requests.post(
-					join_url, json={"machine_id": machine_id}, headers=_get_headers(),
-					timeout=5, allow_redirects=False,
-				)
-				if response.status_code == 401:
-					logger.error(f"API key mismatch with Fleet hub at {server_url} (401). Set SYSAWARE_API_KEY to match the server's key. Continuing standalone.")
-					server_url = None
-				elif response.status_code != 200:
-					logger.warning(f"Fleet join failed at {server_url}: HTTP {response.status_code}. Continuing standalone.")
-					server_url = None
-				else:
-					join = response.json()
-					if not isinstance(join, dict) or join.get("status") != "approved":
-						logger.warning(f"Fleet hub at {server_url} did not approve the join. Continuing standalone.")
-						server_url = None
-					else:
-						logger.info(f"Joined fleet at {server_url}")
-						fleet.callback(start_heartbeat(server_url, machine_id, system_profile))
-
-			except requests.exceptions.ConnectionError as e:
-				logger.warning(f"Cannot reach Fleet hub at {server_url}: connection failed ({e}). Verify SYSAWARE_BIND=0.0.0.0 and firewall for port 8000.")
+			result = join_fleet(server_url, machine_id)
+			joined = result == "approved"
+			if joined:
+				fleet.callback(start_heartbeat(server_url, machine_id, system_profile))
+			elif result == "rejected":
+				logger.warning("Continuing standalone.")
 				server_url = None
-			except (requests.RequestException, ValueError) as e:
-				logger.warning(f"Failed to communicate with Fleet hub at {server_url}: {e}")
-				if discovered_via_udp:
-					logger.info("UDP discovery succeeded but Fleet hub not reachable — use --server explicitly if needed.")
-				server_url = None
+			else:
+				logger.warning("Running locally. The completed report will be queued for %s.", server_url)
 
 		# 1. Strategy Memoization: Check Cache First
 		model_hash = calculate_model_hash(args.model_path)
@@ -345,7 +397,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 
 		# 2. Blacklist: Fetch known-crashing backends
 		blacklist = []
-		if server_url:
+		if server_url and joined:
 			blacklist = fetch_blacklist(server_url)
 
 		model = load_model_from_path(args.model_path, args.unsafe_load)
@@ -370,7 +422,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 						tui.complete_candidate(update["candidate"])
 					elif status == "candidate_failed":
 						tui.fail_candidate(update["candidate"], update["error"])
-						if server_url:
+						if server_url and joined:
 							report_blacklist(server_url, update["candidate"], update["error"])
 					elif status == "complete":
 						best_config = update["best_config"]
@@ -416,6 +468,9 @@ def main(argv: list[str] | None = None) -> int:
 		args = parse_args(argv or sys.argv[1:])
 	except SystemExit as exc:
 		return int(exc.code) if isinstance(exc.code, int) else 2
+
+	if args.fleet_monitor:
+		return monitor_fleet(args.server)
 
 	try:
 		report = run_pipeline(args)

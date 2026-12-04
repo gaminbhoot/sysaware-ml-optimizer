@@ -107,7 +107,15 @@ python backend/sysaware/cli.py --model-path "/path/to/model.safetensors" --goal 
 
 If discovery finds a server but `401 API key mismatch` is logged, set `SYSAWARE_API_KEY` on the client to match the server.
 
-The CLI sends heartbeats while a benchmark runs and posts a report on completion. The node switches to idle when the run ends and ages out of Live if it sends no further heartbeats.
+The CLI sends heartbeats while a benchmark runs. To keep an idle client visible in Live and retry queued reports, leave this command running on that client:
+
+```bash
+python backend/sysaware/cli.py --fleet-monitor --server "http://192.168.1.10:8000"
+```
+
+Completed reports are saved locally before upload. If the hub is unavailable, the monitor or the next benchmark pointed at the same hub sends them later. The local queue defaults to `backend/data/fleet-outbox.db`. Set `SYSAWARE_FLEET_OUTBOX_PATH` to use another writable location. Use a stable hub address so subsequent runs can find its queue.
+
+Nodes age out of Live when their heartbeats stop. See [Fleet reliability](docs/FLEET_RELIABILITY.md) for the design and verification cases.
 
 #### Browser — open the Fleet dashboard
 

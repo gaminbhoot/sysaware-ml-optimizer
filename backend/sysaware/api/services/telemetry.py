@@ -1,8 +1,10 @@
+from datetime import datetime
+
 import anyio
 from sysaware.infrastructure import store as store
 from sysaware.infrastructure.broker import broker
 
-async def ingest_telemetry(machine_id: str, hardware_profile: dict, goal: str, latency_range: list[float], memory_mb: float, model_hash: str, decode_tokens_per_sec: float | None, prefill_latency_ms: float | None, raw_report: dict) -> dict:
+async def ingest_telemetry(machine_id: str, hardware_profile: dict, goal: str, latency_range: list[float], memory_mb: float, model_hash: str, decode_tokens_per_sec: float | None, prefill_latency_ms: float | None, raw_report: dict, report_id: str | None, recorded_at: datetime | None) -> dict:
     """Save client telemetry report to DB and publish event."""
     record = await anyio.to_thread.run_sync(
         store.insert_telemetry,
@@ -13,12 +15,15 @@ async def ingest_telemetry(machine_id: str, hardware_profile: dict, goal: str, l
         memory_mb,
         model_hash,
         decode_tokens_per_sec,
-        prefill_latency_ms
+        prefill_latency_ms,
+        report_id,
+        recorded_at,
     )
-    await broker.publish({
-        "type": "telemetry",
-        "data": {**raw_report, **record}
-    })
+    if record is not None:
+        await broker.publish({
+            "type": "telemetry",
+            "data": {**raw_report, **record}
+        })
     return {"status": "success"}
 
 async def get_telemetry_history(limit: int, offset: int) -> dict:
@@ -29,6 +34,7 @@ async def get_telemetry_history(limit: int, offset: int) -> dict:
 async def clear_telemetry(range_type: str) -> dict:
     """Delete history telemetry data."""
     await anyio.to_thread.run_sync(store.clear_telemetry_history, range_type)
+    await broker.publish({"type": "fleet_update"})
     return {"status": "success"}
 
 async def get_active_nodes() -> dict:
@@ -39,6 +45,7 @@ async def get_active_nodes() -> dict:
 async def delete_node(machine_id: str) -> dict:
     """Remove a node from the fleet registry."""
     await anyio.to_thread.run_sync(store.delete_node, machine_id)
+    await broker.publish({"type": "fleet_update"})
     return {"status": "success"}
 
 async def request_join(machine_id: str) -> dict:
@@ -70,9 +77,12 @@ async def reject_node_join(machine_id: str) -> dict:
     await anyio.to_thread.run_sync(store.set_node_approval, machine_id, False)
     return {"status": "success"}
 
-async def update_heartbeat(machine_id: str, hardware_profile: dict | None, status: str) -> dict:
+async def update_heartbeat(machine_id: str, hardware_profile: dict | None, status: str | None) -> dict:
     """Record heartbeat ping from fleet node."""
     last_seen = await anyio.to_thread.run_sync(store.update_heartbeat, machine_id, hardware_profile, status)
+    if status is None:
+        await broker.publish({"type": "fleet_update", "machine_id": machine_id})
+        return {"status": "success"}
     await broker.publish({
         "type": "heartbeat",
         "data": {

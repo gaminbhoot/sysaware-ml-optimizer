@@ -1,6 +1,7 @@
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 class AnalyzeRequest(BaseModel):
     model_path: str
@@ -28,7 +29,7 @@ class AutotuneRequest(BaseModel):
 class HeartbeatRequest(BaseModel):
     machine_id: str
     hardware_profile: dict | None = None
-    status: str = "idle"
+    status: str | None = "idle"
 
 class BlacklistEntry(BaseModel):
     machine_id: str
@@ -47,6 +48,8 @@ class TelemetryReport(BaseModel):
     memory_mb: float
     decode_tokens_per_sec: float | None = None
     prefill_latency_ms: float | None = None
+    report_id: UUID | None = None
+    recorded_at: AwareDatetime | None = None
 
 class ModelRegisterRequest(BaseModel):
     model_hash: str

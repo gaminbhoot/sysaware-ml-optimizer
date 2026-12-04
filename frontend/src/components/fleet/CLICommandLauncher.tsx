@@ -14,6 +14,7 @@ export const CLICommandLauncher = memo(({
   const ingestionUrl = `${serverBaseUrl}/api/telemetry/ingest`;
   const host = new URL(serverBaseUrl).hostname;
   const cliLaunchCmd = `export SYSAWARE_API_KEY="your_api_key"\npython backend/sysaware/cli.py --model-path "/path/to/model.safetensors" --server "${serverBaseUrl}"`;
+  const monitorCmd = `export SYSAWARE_API_KEY="your_api_key"\npython backend/sysaware/cli.py --fleet-monitor --server "${serverBaseUrl}"`;
 
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
@@ -70,6 +71,16 @@ export const CLICommandLauncher = memo(({
           </button>
         </div>
       </div>
+      <details className="mt-4">
+        <summary className="cursor-pointer text-xs text-silver/70">Continuous monitor</summary>
+        <p className="mt-2 text-xs text-muted">The monitor keeps this client in Live and sends queued reports.</p>
+        <pre className="mt-2 overflow-x-auto rounded-xl bg-black/30 p-3 text-[10px] text-silver/90">
+          <code>{monitorCmd}</code>
+        </pre>
+        <button onClick={() => handleCopy(monitorCmd)} className="mt-2 text-xs text-silver/70 hover:text-white underline">
+          {copiedText === monitorCmd ? "Copied!" : "Copy monitor command"}
+        </button>
+      </details>
     </Card>
   );
 });

@@ -180,4 +180,27 @@ describe('FleetView Robustness', () => {
       expect(screen.getByText('Fleet Performance Benchmark')).toBeInTheDocument();
     });
   });
+
+  it('loads committed reports from the hub without marking their nodes online', async () => {
+    const report = {
+      machine_id: 'offline_worker', hardware_profile: {}, goal: 'balanced',
+      latency_range: [2, 3], memory_mb: 8, timestamp: '2026-06-01T00:00:00Z',
+    };
+    const network = vi.mocked(fetch);
+    network.mockResolvedValueOnce(Response.json({ history: [] }));
+    network.mockResolvedValueOnce(Response.json({ nodes: [] }));
+    network.mockResolvedValueOnce(Response.json({ history: [report] }));
+    network.mockResolvedValueOnce(Response.json({ nodes: [] }));
+    renderWithProviders(<FleetView />);
+    const stream = vi.mocked(EventSource).mock.results[0].value;
+
+    await act(async () => {
+      stream.onmessage({ data: JSON.stringify({ type: 'telemetry', data: report }) });
+    });
+
+    await waitFor(() => expect(network).toHaveBeenCalledTimes(4));
+    expect(screen.getByText('No active nodes detected.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'History tab' }));
+    expect(await screen.findByText('Upper latency')).toBeInTheDocument();
+  });
 });
