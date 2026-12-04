@@ -195,6 +195,12 @@ def mark_node_active(machine_id):
         cursor = conn.cursor()
         now = datetime.now(timezone.utc).isoformat()
         cursor.execute("""
+            INSERT INTO pending_nodes (machine_id, status, timestamp)
+            VALUES (?, 'approved', ?)
+            ON CONFLICT(machine_id) DO UPDATE SET
+                status = excluded.status, timestamp = excluded.timestamp
+        """, (machine_id, now))
+        cursor.execute("""
             INSERT INTO fleet_nodes (machine_id, hardware_profile, status, last_seen)
             VALUES (?, '{}', 'active', ?)
             ON CONFLICT(machine_id) DO UPDATE SET
@@ -215,7 +221,11 @@ def get_node_join_status(machine_id) -> str:
         cursor = conn.cursor()
         cursor.execute("SELECT status FROM pending_nodes WHERE machine_id = ?", (machine_id,))
         row = cursor.fetchone()
-        return row[0] if row else "unknown"
+        if row:
+            return row[0]
+        # Older hubs tracked approved nodes only in fleet_nodes.
+        cursor.execute("SELECT 1 FROM fleet_nodes WHERE machine_id = ?", (machine_id,))
+        return "approved" if cursor.fetchone() else "unknown"
 
 def update_heartbeat(machine_id, hardware_profile=None, status="idle"):
     now = datetime.now(timezone.utc).isoformat()
@@ -293,6 +303,7 @@ def delete_node(machine_id):
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("DELETE FROM fleet_nodes WHERE machine_id = ?", (machine_id,))
+        cursor.execute("DELETE FROM pending_nodes WHERE machine_id = ?", (machine_id,))
         cursor.execute("DELETE FROM telemetry WHERE machine_id = ?", (machine_id,))
         conn.commit()
 

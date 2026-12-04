@@ -3,6 +3,7 @@ import json
 import threading
 import time
 from dataclasses import dataclass
+import requests
 from .logging_utils import get_logger
 
 logger = get_logger("sysaware.discovery")
@@ -187,41 +188,37 @@ def discover_server(timeout: float = 8.0) -> str | None:
             logger.warning(f"Discovery: Could not bind to UDP {DISCOVERY_PORT}: {e} — discovery unavailable. Use --server explicitly.")
             logger.info("Discovery: No server detected (bind failed).")
             return None
-        else:
-            sock.settimeout(timeout)
-            start_time = time.time()
-            while time.time() - start_time < timeout:
-                try:
-                    data, addr = sock.recvfrom(1024)
-                    message = json.loads(data.decode())
-                    if message.get("service") == "sysaware":
-                        server_ip = addr[0]
-                        api_port = message.get("api_port", 8000)
-                        discovered = f"http://{server_ip}:{api_port}"
-                        logger.info(f"Discovery found {discovered} via UDP. Verifying reachability...")
-                        import os
-                        import requests
-                        headers = {}
-                        api_key = os.getenv("SYSAWARE_API_KEY")
-                        if api_key:
-                            headers["X-API-Key"] = api_key
-                        try:
-                            res = requests.get(f"{discovered}/api/health", headers=headers, timeout=1.0)
-                            if res.status_code == 200:
-                                logger.info(f"Discovery found {discovered} via UDP")
-                                return discovered
-                            elif res.status_code == 401:
-                                logger.error(f"Discovery: Server at {discovered} requires API key (401). Set SYSAWARE_API_KEY to match the server.")
-                                return None
-                            else:
-                                logger.warning(f"Discovery: Server at {discovered} returned HTTP {res.status_code}, ignoring.")
-                        except Exception:
-                            logger.debug(f"Discovered server at {discovered} is not directly reachable.")
-                        logger.warning(f"Discovery: Beacon from {discovered} not HTTP-reachable; ignoring. Use --server if needed.")
-                except (socket.timeout, json.JSONDecodeError):
-                    continue
-                except Exception as e:
-                    logger.debug(f"Discovery listen error: {e}")
-                    break
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
+            sock.settimeout(remaining)
+            try:
+                data, addr = sock.recvfrom(1024)
+            except OSError as exc:
+                logger.debug(f"Discovery listen ended: {exc}")
+                break
+            try:
+                message = json.loads(data)
+            except ValueError:
+                continue
+            if not isinstance(message, dict) or message.get("service") != "sysaware":
+                continue
+            api_port = message.get("api_port", 8000)
+            if type(api_port) is not int or not 1 <= api_port <= 65535:
+                continue
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            discovered = f"http://{addr[0]}:{api_port}"
+            try:
+                res = requests.get(
+                    f"{discovered}/api/health", timeout=min(1.0, remaining), allow_redirects=False,
+                )
+                health = res.json() if res.status_code == 200 else None
+                if isinstance(health, dict) and health.get("status") == "healthy":
+                    logger.info(f"Discovery found {discovered} via UDP")
+                    return discovered
+            except (requests.RequestException, ValueError):
+                pass
+            logger.debug(f"Discovery beacon from {discovered} did not lead to a healthy hub.")
     logger.info("Discovery: No server detected via UDP. Use --server http://<SERVER-LAN-IP>:8000 if the server is known.")
     return None

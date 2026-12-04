@@ -85,8 +85,8 @@ SysAware Fleet works over your Local Area Network (LAN). The CLI discovers the s
 #### Server (hub) — run once on the machine that will host the dashboard
 
 ```bash
-# Expose on LAN and use a persistent key (same key on all clients)
-SYSAWARE_BIND=0.0.0.0 SYSAWARE_API_KEY=dev_key SYSAWARE_ADMIN_KEY=dev_key python backend/sysaware/server.py
+# Set separate client and admin keys before starting the LAN hub
+SYSAWARE_BIND=0.0.0.0 SYSAWARE_DISABLE_AUTH=false python backend/sysaware/server.py
 # Logs: DB ready: path=.../data/telemetry.db  and  Discovery beacon: 192.168.1.10 -> 192.168.1.255:8001
 ```
 
@@ -97,21 +97,23 @@ SYSAWARE_BIND=0.0.0.0 SYSAWARE_API_KEY=dev_key SYSAWARE_ADMIN_KEY=dev_key python
 #### Client — run on each LAN machine
 
 ```bash
-# Reliable (recommended) — explicit server URL, no discovery dependency
-sysaware --server http://<SERVER-LAN-IP>:8000 --model <model> --goal latency
+# Use the hub's LAN address and the path to your local checkpoint
+python backend/sysaware/cli.py --server "http://192.168.1.10:8000" --model-path "/path/to/model.safetensors" --goal latency
 
-# Opportunistic — UDP discovery (8s timeout), falls back to standalone if no server found
-sysaware --model <model> --goal latency
+# Use UDP discovery when the client and hub can receive each other's broadcasts
+python backend/sysaware/cli.py --model-path "/path/to/model.safetensors" --goal latency
 # Logs: Discovery found http://192.168.1.10:8000 via UDP  vs  No Fleet server discovered via UDP
 ```
 
 If discovery finds a server but `401 API key mismatch` is logged, set `SYSAWARE_API_KEY` on the client to match the server.
 
+The CLI sends heartbeats while a benchmark runs and posts a report on completion. The node switches to idle when the run ends and ages out of Live if it sends no further heartbeats.
+
 #### Browser — open the Fleet dashboard
 
 * **LAN:** `http://<SERVER-LAN-IP>:8000/fleet` — FastAPI serves the built frontend (`frontend/dist`) on the same origin as the API. This is the supported LAN URL.
 * Use the sidebar's API key control when the server requires authentication. A regular key can read Fleet history. Removing nodes or clearing history requires the admin key.
-* **Local dev:** `http://localhost:5173` (Vite, `host 0.0.0.0`, `proxy /api → localhost:8000`). Do not open a Vite URL from a different machine — the Vite proxy points to its own `localhost:8000` and will not reach the hub.
+* **Local dev:** `http://localhost:5173` (Vite proxies `/api` to the hub on port 8000). Run the benchmark client with the hub's LAN address if the client is on another machine.
 
 #### CORS
 

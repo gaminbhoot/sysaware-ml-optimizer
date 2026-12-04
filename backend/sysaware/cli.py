@@ -2,10 +2,11 @@ import argparse
 import json
 import sys
 import select
-import time
 import requests
 import platform
 import threading
+from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,7 @@ if _env_path.exists():
                         val = val[1:-1]
                     os.environ.setdefault(key.strip(), val)
 
-from .core.contracts import GOALS
+from .core.contracts import GOALS, SystemProfile
 from .core.estimator import estimate_performance
 from .infrastructure.logging_utils import get_logger
 from .core.model_analyzer import analyze_model
@@ -53,9 +54,6 @@ from .core.simulator import simulate_performance, VIRTUAL_HARDWARE
 
 
 logger = get_logger("sysaware.cli")
-
-# Global flag to enable heartbeat/telemetry after approval
-IS_APPROVED = False
 
 def _get_headers() -> dict[str, str]:
 	"""Helper to build API headers including X-API-Key and X-Machine-ID."""
@@ -77,35 +75,37 @@ def check_approval(server_url: str, machine_id: str):
     """
 	return True
 
-def start_heartbeat(server_url: str):
-	"""Starts a background thread to send periodic heartbeats to the server."""
-	from .infrastructure.system_profiler import get_system_profile
+def start_heartbeat(server_url: str, machine_id: str, profile: SystemProfile) -> Callable[[], None]:
+	"""Send run-scoped heartbeats and return the callback that marks the run finished."""
+	heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
+	stop = threading.Event()
 
-	machine_id = f"{platform.node()}_{platform.system()}"
-	profile = get_system_profile()
+	def send(status: str) -> None:
+		try:
+			response = requests.post(
+				heartbeat_url,
+				json={"machine_id": machine_id, "hardware_profile": profile, "status": status},
+				headers=_get_headers(),
+				timeout=5,
+			)
+			response.raise_for_status()
+		except requests.RequestException as exc:
+			logger.warning("Fleet heartbeat failed for %s: %s", status, exc)
 
-	# Auto-approval is granted on join (see run_pipeline), so heartbeats flow
-	# without a separate admin click. We still refresh the profile so the
-	# dashboard reflects current state.
-	def heartbeat_loop():
-		global IS_APPROVED
-		heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
-		while True:
-			if IS_APPROVED:
-				try:
-					payload = {
-						"machine_id": machine_id,
-						"hardware_profile": profile,
-						"status": "benchmarking"
-					}
-					requests.post(heartbeat_url, json=payload, headers=_get_headers(), timeout=5)
-				except Exception:
-					pass
-			time.sleep(30)
+	def heartbeat_loop() -> None:
+		while not stop.wait(30):
+			send("benchmarking")
 
+	send("benchmarking")
 	thread = threading.Thread(target=heartbeat_loop, daemon=True)
 	thread.start()
-	logger.info("Heartbeat service started (awaiting approval/active)")
+
+	def finish() -> None:
+		stop.set()
+		thread.join()
+		send("idle")
+
+	return finish
 
 
 def fetch_blacklist(server_url: str) -> list[str]:
@@ -139,7 +139,8 @@ def report_blacklist(server_url: str, backend: str, reason: str):
 			"backend": backend,
 			"reason": reason
 		}
-		requests.post(blacklist_url, json=payload, headers=_get_headers(), timeout=5)
+		response = requests.post(blacklist_url, json=payload, headers=_get_headers(), timeout=5)
+		response.raise_for_status()
 		logger.info(f"Reported crashing backend '{backend}' to global blacklist")
 	except Exception as e:
 		logger.warning(f"Could not report blacklist entry to {server_url}: {e}")
@@ -210,12 +211,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def report_telemetry(server_url: str, report: dict[str, Any]) -> None:
-	"""Post the final report to a central ingestion server.
-
-	Approval is auto-granted on join, so this always runs once a server_url
-	is known. The IS_APPROVED global is kept for compatibility with the
-	start_heartbeat() thread guard.
-	"""
+	"""Post the final report to the Fleet hub."""
 	# Clean up report for transmission
 	payload = {
 		"machine_id": f"{platform.node()}_{platform.system()}",
@@ -273,7 +269,6 @@ def print_human_report(report: dict[str, Any]) -> None:
 
 
 def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
-	global IS_APPROVED
 	goal = validate_goal(args.goal)
 	set_global_seed(args.seed)
 	# Validate prompt args early — before cache or fleet — so missing prompt_text always errors
@@ -282,7 +277,6 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 			raise ValueError("--prompt-text is required when --optimize-prompt is enabled")
 
 	system_profile = get_system_profile()
-	model_hash = calculate_model_hash(args.model_path)
 	machine_id = f"{platform.node()}_{platform.system()}"
 	
 	# Initialize TUI
@@ -295,7 +289,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 	# Start TUI Live View
 	from .core.tui import Console
 	live_console = Console(file=sys.stderr) if getattr(args, "json", False) else None
-	with Live(tui.layout, refresh_per_second=4, screen=not args.json, console=live_console):
+	with Live(tui.layout, refresh_per_second=4, screen=not args.json, console=live_console), ExitStack() as fleet:
 		# Server discovery: explicit --server always wins; UDP is opportunistic only.
 		# Never silently fall back to localhost on a remote client.
 		discovered_via_udp = False
@@ -312,51 +306,36 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 		if server_url:
 			try:
 				join_url = f"{server_url.rstrip('/')}/api/fleet/join/request"
-				response = requests.post(join_url, json={"machine_id": machine_id}, headers=_get_headers(), timeout=5)
+				response = requests.post(
+					join_url, json={"machine_id": machine_id}, headers=_get_headers(),
+					timeout=5, allow_redirects=False,
+				)
 				if response.status_code == 401:
 					logger.error(f"API key mismatch with Fleet hub at {server_url} (401). Set SYSAWARE_API_KEY to match the server's key. Continuing standalone.")
 					server_url = None
-				elif response.status_code >= 400:
-					logger.warning(f"Fleet join failed at {server_url}: HTTP {response.status_code} {response.text[:200]}")
-					if response.status_code >= 500:
+				elif response.status_code != 200:
+					logger.warning(f"Fleet join failed at {server_url}: HTTP {response.status_code}. Continuing standalone.")
+					server_url = None
+				else:
+					join = response.json()
+					if not isinstance(join, dict) or join.get("status") != "approved":
+						logger.warning(f"Fleet hub at {server_url} did not approve the join. Continuing standalone.")
 						server_url = None
 					else:
-						# For non-401 client errors, still allow heartbeat but log
 						logger.info(f"Joined fleet at {server_url}")
-						IS_APPROVED = True
-				else:
-					logger.info(f"Joined fleet at {server_url}")
-					# Auto-approve: mark approved immediately so heartbeats/ingest flow.
-					IS_APPROVED = True
-
-				# Start heartbeat daemon thread (keeps the dashboard live).
-				if server_url and IS_APPROVED:
-					start_heartbeat(server_url)
-
-				# Send an immediate heartbeat so the dashboard refresh picks up
-				# the real hardware_profile within seconds rather than minutes.
-				if server_url and IS_APPROVED:
-					try:
-						heartbeat_url = f"{server_url.rstrip('/')}/api/telemetry/heartbeat"
-						profile = get_system_profile()
-						payload = {
-							"machine_id": machine_id,
-							"hardware_profile": profile,
-							"status": "benchmarking"
-						}
-						requests.post(heartbeat_url, json=payload, headers=_get_headers(), timeout=5)
-					except Exception as e:
-						logger.debug(f"Failed to send initial heartbeat: {e}")
+						fleet.callback(start_heartbeat(server_url, machine_id, system_profile))
 
 			except requests.exceptions.ConnectionError as e:
 				logger.warning(f"Cannot reach Fleet hub at {server_url}: connection failed ({e}). Verify SYSAWARE_BIND=0.0.0.0 and firewall for port 8000.")
 				server_url = None
-			except Exception as e:
+			except (requests.RequestException, ValueError) as e:
 				logger.warning(f"Failed to communicate with Fleet hub at {server_url}: {e}")
 				if discovered_via_udp:
 					logger.info("UDP discovery succeeded but Fleet hub not reachable — use --server explicitly if needed.")
+				server_url = None
 
 		# 1. Strategy Memoization: Check Cache First
+		model_hash = calculate_model_hash(args.model_path)
 		cached_report = get_cached_strategy(model_hash, goal, system_profile)
 		if cached_report:
 			cached_report["model_path"] = args.model_path

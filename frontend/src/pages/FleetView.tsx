@@ -280,7 +280,7 @@ export const FleetView = () => {
             className="space-y-4"
           >
             {filteredHistory.length === 0 ? (
-              <EmptyState message={hardwareFilter ? "No telemetry matches this hardware." : "No historical telemetry found. Run an optimization to see results here."} />
+              <EmptyState message={hardwareFilter ? "No telemetry matches this hardware." : "No reports yet. Run the SysAware CLI against this hub to record a benchmark."} />
             ) : (
               filteredHistory.map((record, i) => (
                 <HistoryRow key={`${record.machine_id}-${record.timestamp}-${i}`} record={record} />

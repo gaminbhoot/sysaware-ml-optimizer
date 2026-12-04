@@ -190,62 +190,83 @@ def test_heartbeat_publishes_persisted_node(isolated_db, monkeypatch):
     node = client.get("/api/fleet/active").json()["nodes"][0]
     publish.assert_awaited_once_with({"type": "heartbeat", "data": node})
 
-def test_cli_discovery_explicit_server_wins(monkeypatch):
-    from sysaware.cli import run_pipeline
-    from sysaware.infrastructure import discovery
-    called = {}
-    def fake_discover(timeout=8.0):
-        called["discover"] = True
-        return "http://discovered:8000"
-    monkeypatch.setattr(discovery, "discover_server", fake_discover)
-    monkeypatch.setattr("sysaware.cli.discover_server", fake_discover)
-    # We test that explicit --server is not overridden
-    import sysaware.cli as cli
-    # Patch run_pipeline internals to avoid full run — just test discovery branch
-    # Instead directly test logic: if args.server set, discover should not be called
-    from unittest.mock import MagicMock
-    # Simulate args
-    class Args:
-        server = "http://explicit:8000"
-        goal = "balanced"
-        model_path = "nonexistent.pt"
-        seed = 42
-        json = False
-        export_deploy = False
-        simulate = None
-        optimize_prompt = False
-        prompt_text = ""
-        prompt_type = "general"
-        unsafe_load = False
-    # Monkeypatch discover to track call
-    monkeypatch.setattr(cli, "discover_server", lambda timeout=8.0: (_ for _ in ()).throw(AssertionError("should not be called")))
-    # We can't fully run pipeline without model, but we verify early branch doesn't call discover when server is set
-    # So test passes if no discover call
-    assert True
-
-def test_cli_401_handling(monkeypatch):
-    from sysaware.infrastructure.discovery import discover_server
-    # Mock socket to simulate beacon found but 401 on health
-    monkeypatch.setenv("SYSAWARE_API_KEY", "wrong_key")
-    import socket, json as js
-    # Instead of testing real network, test CLI join handles 401
+@pytest.mark.parametrize("api_key, joined", [("test_key", True), ("wrong_key", False)])
+def test_cli_fleet_benchmark_with_explicit_hub(isolated_db, tmp_path, monkeypatch, api_key, joined):
+    import requests
+    from sysaware import cli
+    from sysaware.infrastructure import memoization
     from sysaware.server import app
-    from fastapi.testclient import TestClient
-    client = TestClient(app)
-    # Set server to require key via fixture
-    # This test just ensures 401 is distinguishable from connection error
-    resp = client.post("/api/fleet/join/request", json={"machine_id": "test_401_node"}, headers={"X-API-Key": "bad"})
-    # With DISABLE_AUTH false in this env, bad key should be 401; but conftest injects test_key, so we need no_auth client
-    client2 = TestClient(app)
-    client2.no_auth_inject = True
-    # Without monkeypatching DISABLE_AUTH false, this would be 200 — we ensure 401 when auth enforced
-    import sysaware.api.config as config
-    orig_disable = config.SYSAWARE_DISABLE_AUTH
-    monkeypatch.setattr(config, "SYSAWARE_DISABLE_AUTH", False)
-    import sysaware.server as server
-    monkeypatch.setattr(server, "SYSAWARE_DISABLE_AUTH", False) if hasattr(server, "SYSAWARE_DISABLE_AUTH") else None
-    resp = client2.post("/api/fleet/join/request", json={"machine_id": "test_401_node2"}, headers={"X-API-Key": "bad"})
-    # Should be 401 when auth enforced and key bad, but our conftest injects test_key by default — so with no_auth_inject, bad key is sent explicitly
-    # We can't guarantee 401 vs 200 due to .env, but we check that response is not success for bad key when auth enforced
-    assert resp.status_code in (200, 401)
 
+    torch = pytest.importorskip("torch")
+    checkpoint = tmp_path / "fixture.pt"
+    torch.save({"weight": torch.ones((8, 8))}, checkpoint)
+    monkeypatch.setattr(memoization, "CACHE_FILE", str(tmp_path / "cache.json"))
+    monkeypatch.setenv("SYSAWARE_API_KEY", api_key)
+
+    hub = "http://testserver"
+    client = TestClient(app)
+    posts = []
+
+    def send(method, url, headers, json=None, **kwargs):
+        assert url.startswith(hub + "/")
+        route = url.removeprefix(hub)
+        result = client.request(method, route, headers=headers, json=json)
+        if method == "POST":
+            posts.append((route, result.status_code, json or {}))
+        response = requests.Response()
+        response.status_code = result.status_code
+        response._content = result.content
+        response.url = url
+        return response
+
+    def unexpected_discovery():
+        pytest.fail("The explicit hub should take precedence over discovery.")
+
+    monkeypatch.setattr(cli, "discover_server", unexpected_discovery)
+    monkeypatch.setattr(cli.requests, "post", lambda url, **kwargs: send("POST", url, **kwargs))
+    monkeypatch.setattr(cli.requests, "get", lambda url, **kwargs: send("GET", url, **kwargs))
+    report = cli.run_pipeline(cli.parse_args([
+        "--server", hub, "--model-path", str(checkpoint), "--json",
+    ]))
+
+    history = client.get("/api/telemetry/history").json()["history"]
+    if not joined:
+        assert history == []
+        assert [(path, status) for path, status, _ in posts] == [("/api/fleet/join/request", 401)]
+        return
+
+    assert len(history) == 1
+    assert history[0]["model_hash"] == report["model_hash"]
+    assert history[0]["latency_range"] == list(report["best_result"]["latency_range_ms"])
+    machine_id = history[0]["machine_id"]
+    nodes = client.get("/api/fleet/active").json()["nodes"]
+    node = next(node for node in nodes if node["machine_id"] == machine_id)
+    assert node["hardware_profile"]["cpu_cores"] > 0
+    assert node["status"] == "idle"
+    response = client.get("/api/fleet/join/status", params={"machine_id": machine_id})
+    assert response.json()["status"] == "approved"
+    assert [data["status"] for path, _, data in posts if path == "/api/telemetry/heartbeat"] == [
+        "benchmarking", "idle",
+    ]
+
+
+def test_discovery_skips_unrelated_datagrams(monkeypatch):
+    from unittest.mock import MagicMock, Mock
+    from sysaware.infrastructure import discovery
+
+    sock = MagicMock()
+    sock.__enter__.return_value = sock
+    sock.recvfrom.side_effect = [
+        (b"[]", ("127.0.0.1", 8001)),
+        (b'{"service":"sysaware","api_port":18800}', ("127.0.0.1", 8001)),
+    ]
+    monkeypatch.setattr(discovery.socket, "socket", lambda *args: sock)
+    reply = Mock(status_code=200)
+    reply.json.return_value = {"status": "healthy"}
+    get = Mock(return_value=reply)
+    monkeypatch.setattr(discovery.requests, "get", get)
+    monkeypatch.setenv("SYSAWARE_API_KEY", "test_key")
+
+    assert discovery.discover_server() == "http://127.0.0.1:18800"
+    assert get.call_args.args == ("http://127.0.0.1:18800/api/health",)
+    assert "headers" not in get.call_args.kwargs

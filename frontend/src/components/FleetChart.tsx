@@ -21,8 +21,9 @@ interface FleetChartProps {
 export const FleetChart = ({ data }: FleetChartProps) => {
   // Group telemetry by hardware profile and find the maximum token speed for each
   const hardwareSpeeds = data.reduce((acc, record) => {
+    const speed = record.decode_tokens_per_sec;
+    if (speed == null || speed <= 0) return acc;
     const hwKey = getHardwareLabel(record.hardware_profile);
-    const speed = record.decode_tokens_per_sec || 0;
     
     if (!acc[hwKey] || speed > acc[hwKey]) {
       acc[hwKey] = speed;
@@ -53,7 +54,7 @@ export const FleetChart = ({ data }: FleetChartProps) => {
       <div className="space-y-10">
         {sortedStats.length === 0 ? (
           <div className="py-20 text-center border-2 border-dashed border-white/5 rounded-3xl">
-            <p className="text-white/20">No telemetry data available to visualize.</p>
+            <p className="text-white/60">No token throughput measurements yet. Check History for completed runs.</p>
           </div>
         ) : (
           sortedStats.map((stat, i) => {

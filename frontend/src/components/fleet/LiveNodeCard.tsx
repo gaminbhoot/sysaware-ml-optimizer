@@ -24,7 +24,10 @@ export const LiveNodeCard = memo(({ node, onDelete }: LiveNodeCardProps) => {
             </Badge>
           </div>
           <h4 className="text-lg md:text-xl text-white font-medium truncate pr-4">{node.machine_id.split('_')[0]}</h4>
-          <p className="text-xs text-muted mt-1 truncate">{node.hardware_profile.cpu || 'Unknown CPU'}</p>
+          <p className="text-xs text-muted mt-1 truncate">
+            {node.hardware_profile.cpu || node.hardware_profile.cpu_name ||
+              (node.hardware_profile.cpu_cores ? `${node.hardware_profile.cpu_cores} CPU cores` : 'Awaiting hardware profile')}
+          </p>
         </div>
         <button
           onClick={onDelete}
@@ -36,10 +39,6 @@ export const LiveNodeCard = memo(({ node, onDelete }: LiveNodeCardProps) => {
       </div>
 
       <div className="space-y-4 pt-4 border-t border-white/5">
-        <div className="flex justify-between items-center text-xs">
-          <span className="text-muted">System Load</span>
-          <span className="text-silver/70 font-mono">Nominal</span>
-        </div>
         <div className="flex justify-between items-center text-xs">
           <span className="text-muted">Last Pulse</span>
           <span className="text-silver/70 font-mono">

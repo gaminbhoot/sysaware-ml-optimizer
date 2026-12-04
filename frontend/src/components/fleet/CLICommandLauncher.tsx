@@ -12,7 +12,8 @@ export const CLICommandLauncher = memo(({
   addNotification
 }: CLICommandLauncherProps) => {
   const ingestionUrl = `${serverBaseUrl}/api/telemetry/ingest`;
-  const cliLaunchCmd = `export SYSAWARE_API_KEY="your_api_key"\npython backend/sysaware/cli.py --model-path <model_path> --server ${serverBaseUrl}`;
+  const host = new URL(serverBaseUrl).hostname;
+  const cliLaunchCmd = `export SYSAWARE_API_KEY="your_api_key"\npython backend/sysaware/cli.py --model-path "/path/to/model.safetensors" --server "${serverBaseUrl}"`;
 
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
@@ -34,8 +35,11 @@ export const CLICommandLauncher = memo(({
           Connection Ingestion
         </h4>
         <p className="text-xs text-muted mb-6 font-light leading-relaxed">
-          Configure external benchmark client nodes to stream real-time metrics back to this management console.
+          Run this command from the client’s SysAware checkout. Fleet records completed CLI benchmarks.
         </p>
+        {['localhost', '127.0.0.1', '[::1]'].includes(host) && (
+          <p className="text-xs text-white/70 mb-4">From another machine, use the hub’s LAN address in the command.</p>
+        )}
 
         <div className="space-y-4">
           <div>

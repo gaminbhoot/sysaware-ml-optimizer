@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
@@ -17,6 +17,7 @@ from .config import (
     MAX_PAYLOAD_SIZES,
     DEFAULT_MAX_PAYLOAD_SIZE,
     PROJECT_ROOT,
+    SYSAWARE_BIND,
 )
 from .middleware import (
     LimitUploadSizeMiddleware,
@@ -32,6 +33,7 @@ from .routers import (
     prompt,
     voice,
 )
+from .services import telemetry as telemetry_service
 from sysaware.infrastructure import store
 from sysaware.infrastructure import discovery as discovery
 from sysaware.infrastructure.logging_utils import get_logger
@@ -46,12 +48,11 @@ async def server_heartbeat_task():
     machine_id += "_local_server"
     
     # Simple profile for the server node
-    profile = sp.get_system_profile()
+    profile = dict(await anyio.to_thread.run_sync(sp.get_system_profile))
     
     while True:
         try:
-            # We call the store directly since we're in the same process
-            await anyio.to_thread.run_sync(store.update_heartbeat, machine_id, profile, "idle")
+            await telemetry_service.update_heartbeat(machine_id, profile, "idle")
         except Exception as e:
             logger.error(f"Error in server heartbeat: {e}")
         await asyncio.sleep(30)
@@ -72,28 +73,18 @@ async def lifespan(app: FastAPI):
             logger.error(f"DB init retry failed: {e2}")
     diag = await anyio.to_thread.run_sync(store.get_db_diagnostics)
     logger.info(f"DB ready: path={diag['db_path']} exists={diag['exists']} size={diag['size_bytes']} tables={diag['tables']} fleet_count={diag['fleet_count']}")
-    # Start background tasks
-    asyncio.create_task(server_heartbeat_task())
-    # Start UDP Discovery Beacon on port 8000
+    heartbeat = asyncio.create_task(server_heartbeat_task())
+    if SYSAWARE_BIND.strip().lower() not in {"127.0.0.1", "localhost", "::1"}:
+        try:
+            discovery.start_beacon(api_port=8000)
+        except Exception as e:
+            logger.warning(f"Discovery beacon start failed: {e}")
     try:
-        discovery.start_beacon(api_port=8000)
-        from sysaware.infrastructure.discovery import _pick_lan_ipv4
-        import psutil, socket
-        lan_ip = _pick_lan_ipv4()
-        if lan_ip:
-            # find broadcast for lan_ip
-            bcast = None
-            for _, addrs in psutil.net_if_addrs().items():
-                for a in addrs:
-                    if a.family == socket.AF_INET and a.address == lan_ip:
-                        bcast = a.broadcast
-                        break
-            logger.info(f"Discovery beacon: {lan_ip} -> {bcast or '<broadcast>'}:8001 (api 8000)")
-        else:
-            logger.warning("Discovery beacon: no LAN IPv4 found; using default route for broadcast :8001")
-    except Exception as e:
-        logger.warning(f"Discovery beacon start failed: {e}")
-    yield
+        yield
+    finally:
+        heartbeat.cancel()
+        with suppress(asyncio.CancelledError):
+            await heartbeat
 
 app = FastAPI(title="SysAware ML Optimizer API", lifespan=lifespan)
 

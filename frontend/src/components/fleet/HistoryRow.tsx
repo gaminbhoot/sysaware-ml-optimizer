@@ -33,17 +33,17 @@ export const HistoryRow = memo(({ record }: HistoryRowProps) => (
       </div>
       <DataValue
         label="Throughput"
-        value={(record.decode_tokens_per_sec || 0).toFixed(1)}
-        unit="t/s"
+        value={record.decode_tokens_per_sec?.toFixed(1) ?? '—'}
+        unit={record.decode_tokens_per_sec != null ? 't/s' : undefined}
         className="text-emerald"
       />
       <DataValue
-        label="P99 Latency"
-        value={record.latency_range[1].toFixed(0)}
+        label="Upper latency"
+        value={record.latency_range?.[1]?.toFixed(1) ?? '—'}
         unit="ms"
       />
       <DataValue
-        label="VRAM Usage"
+        label="Model memory"
         value={(record.memory_mb).toFixed(0)}
         unit="MB"
       />
