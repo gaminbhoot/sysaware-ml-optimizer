@@ -47,6 +47,7 @@ export const ChatInputArea = memo(({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const fallbackStreamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef(false);
   const lastVoiceErrorAtRef = useRef<number>(0);
   const isMicActive = isListening || isRecordingFallback;
 
@@ -60,9 +61,15 @@ export const ChatInputArea = memo(({
 
   // Cleanup recognition on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       try { recognitionRef.current?.stop(); } catch {}
-      try { mediaRecorderRef.current?.stop(); } catch {}
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.onstop = null;
+        recorder.stop();
+      }
       try { fallbackStreamRef.current?.getTracks().forEach(t => t.stop()); } catch {}
     };
   }, []);
@@ -98,7 +105,7 @@ export const ChatInputArea = memo(({
   async function blobToWav16k(inputBlob: Blob): Promise<Blob> {
     const arrayBuffer = await inputBlob.arrayBuffer();
     const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer).finally(() => audioCtx.close());
     // Mix to mono
     let mono: Float32Array;
     if (audioBuffer.numberOfChannels === 1) {
@@ -126,7 +133,6 @@ export const ChatInputArea = memo(({
       samples = rendered.getChannelData(0);
       sampleRate = 16000;
     }
-    try { await audioCtx.close(); } catch {}
     return encodeWAV(samples, 16000);
   }
 
@@ -134,9 +140,15 @@ export const ChatInputArea = memo(({
     if (isRecordingFallback || isTranscribing) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       fallbackStreamRef.current = stream;
       audioChunksRef.current = [];
-      const mr = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm' });
+      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
+        .find(type => MediaRecorder.isTypeSupported(type));
+      const mr = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       mediaRecorderRef.current = mr;
       mr.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
@@ -149,14 +161,15 @@ export const ChatInputArea = memo(({
         setIsRecordingFallback(false);
         try { stream.getTracks().forEach(t => t.stop()); } catch {}
         fallbackStreamRef.current = null;
-        const webmBlob = new Blob(audioChunksRef.current, { type: mr.mimeType || 'audio/webm' });
-        if (webmBlob.size < 800) {
+        const recording = new Blob(audioChunksRef.current, { type: mr.mimeType });
+        if (recording.size < 800) {
           addNotification?.({ type: 'info', message: 'No audio captured. Try again.' });
           return;
         }
         setIsTranscribing(true);
         try {
-          const wavBlob = await blobToWav16k(webmBlob);
+          const wavBlob = await blobToWav16k(recording);
+          if (!mountedRef.current) return;
           const form = new FormData();
           form.append('file', wavBlob, 'audio.wav');
           const res = await fetchApi('/api/transcribe', { method: 'POST', body: form });
@@ -166,6 +179,7 @@ export const ChatInputArea = memo(({
             throw new Error(detail);
           }
           const data = await res.json();
+          if (!mountedRef.current) return;
           const raw = (data.text || '').trim();
           // Whisper on silence hallucinates dots — treat as empty
           const isOnlyDots = raw.replace(/[\.\s\,\-\_]/g, '').length === 0;
@@ -188,6 +202,8 @@ export const ChatInputArea = memo(({
       };
       mr.start();
     } catch (e: any) {
+      fallbackStreamRef.current?.getTracks().forEach(track => track.stop());
+      fallbackStreamRef.current = null;
       const name = e?.name || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         addNotification?.({ type: 'error', title: 'Mic permission denied', message: 'Allow microphone access in your browser settings, then try again.' });
@@ -310,7 +326,7 @@ export const ChatInputArea = memo(({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                handleSendMessage();
+                if (!isTyping) void handleSendMessage();
               }
             }}
             placeholder={isTranscribing ? "Transcribing..." : isRecordingFallback ? "Recording — speak now..." : isListening ? "Listening..." : "Ask SysAware"}
@@ -325,7 +341,7 @@ export const ChatInputArea = memo(({
             <div className="relative">
               <button
                 onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
-                className="hidden sm:inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-full bg-transparent hover:bg-white/[0.06] text-white/50 hover:text-white/80 text-xs transition-all focus:outline-none"
+                className="inline-flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-full bg-transparent hover:bg-white/[0.06] text-white/50 hover:text-white/80 text-xs transition-all focus:outline-none"
                 disabled={isLoadingModel}
                 title="Switch Model"
               >

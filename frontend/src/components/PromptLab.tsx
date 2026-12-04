@@ -44,9 +44,9 @@ export const PromptLab = ({
 
   return (
     <div className={cn(
-      "flex-1 flex flex-col overflow-hidden relative group h-full",
+      "flex-1 flex flex-col overflow-hidden relative group",
       isSidebar 
-        ? "bg-transparent border-0" 
+        ? "min-h-0 h-full bg-transparent border-0"
         : "glass-card border border-white/10 rounded-3xl shadow-[0_0_100px_rgba(0,0,0,0.5)]"
     )}>
       <div className="absolute inset-0 bg-gradient-to-b from-emerald/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
@@ -66,7 +66,7 @@ export const PromptLab = ({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-8 scrollbar-hide">
+      <div className={cn("flex-1 p-6 md:p-8 space-y-8", isSidebar && "min-h-0 overflow-y-auto")}>
         {/* Lab Input Section */}
         <div className="space-y-6">
           <div className="flex items-center justify-between">
@@ -80,7 +80,7 @@ export const PromptLab = ({
             placeholder="Enter a prompt to analyze and optimize..."
             className={cn(
               "w-full bg-black/40 border border-white/10 rounded-2xl p-5 text-white font-mono transition-all resize-none leading-relaxed placeholder:text-white/10 focus:outline-none focus:border-emerald/30 focus:ring-1 focus:ring-emerald/20 shadow-inner",
-              isSidebar ? "h-32 text-xs" : "h-72 text-base"
+              isSidebar ? "h-32 text-xs" : "h-56 text-base"
             )}
           />
           
@@ -100,16 +100,14 @@ export const PromptLab = ({
             ))}
           </div>
 
-          <motion.button
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.99 }}
+          <button
             onClick={optimizePromptAction}
             disabled={isOptimizing || !labInput.trim()}
             className="w-full group relative flex items-center justify-center gap-4 py-4 bg-white text-black rounded-xl font-mono text-xs uppercase tracking-[0.3em] transition-all hover:shadow-[0_0_40px_rgba(255,255,255,0.1)] disabled:opacity-50"
           >
             {isOptimizing ? <RefreshCcw size={16} className="animate-spin" /> : <Wand2 size={16} />}
             <span>Optimize Flow</span>
-          </motion.button>
+          </button>
         </div>
 
         {/* Lab Result Section */}
@@ -140,7 +138,7 @@ export const PromptLab = ({
               </div>
 
               <div className={cn(
-                "bg-emerald/[0.02] p-6 rounded-2xl border border-emerald/10 font-mono leading-relaxed whitespace-pre-wrap text-white/80 shadow-2xl relative overflow-hidden",
+                "bg-emerald/[0.02] p-6 rounded-2xl border border-emerald/10 font-mono leading-relaxed whitespace-pre-wrap select-text text-white/80 shadow-2xl relative overflow-hidden",
                 isSidebar ? "text-xs p-5" : "text-sm"
               )}>
                 <div className="absolute top-0 right-0 w-24 h-24 bg-emerald/5 blur-3xl pointer-events-none" />

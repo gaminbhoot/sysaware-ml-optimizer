@@ -1,9 +1,10 @@
-import { Outlet, useLocation } from 'react-router-dom';
+import { useLocation, useOutlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { AnimatePresence, motion } from 'framer-motion';
 
 export const Layout = () => {
   const location = useLocation();
+  const outlet = useOutlet();
   const isHome = location.pathname === '/';
 
   return (
@@ -25,7 +26,7 @@ export const Layout = () => {
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="w-full h-full min-h-screen will-change-[opacity,transform]"
           >
-            <Outlet />
+            {outlet}
           </motion.div>
         </AnimatePresence>
       </main>

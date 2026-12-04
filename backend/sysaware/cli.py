@@ -388,7 +388,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 
 		# 1. Strategy Memoization: Check Cache First
 		model_hash = calculate_model_hash(args.model_path)
-		cached_report = get_cached_strategy(model_hash, goal, system_profile)
+		cached_report = None if getattr(args, "export_deploy", False) else get_cached_strategy(model_hash, goal, system_profile)
 		if cached_report:
 			cached_report["model_path"] = args.model_path
 			if server_url:
@@ -459,7 +459,9 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 		# 5. Final report to server if approved
 		if server_url:
 			report_telemetry(server_url, report)
-		
+		if getattr(args, "export_deploy", False):
+			report["deployment_path"] = export_deployment_artifacts({**report, "model_obj": best_model})
+
 		return report
 
 
@@ -480,48 +482,48 @@ def main(argv: list[str] | None = None) -> int:
 			print(json.dumps({"status": "error", "message": str(exc), "code": 500}))
 		return 2
 
+	sim_report = simulate_performance(report, args.simulate) if args.simulate else None
 	if args.json:
+		if sim_report is not None:
+			report["simulation"] = sim_report
 		print(json.dumps(report, indent=2, default=str))
 	else:
 		print_human_report(report)
 		
-	if args.export_deploy:
-		deploy_path = export_deployment_artifacts(report)
+	if deploy_path := report.get("deployment_path"):
 		logger.info(f"Deployment artifacts generated at: {deploy_path}")
 		if not args.json:
 			from .core.tui import Panel
 			from .core.tui import console
 			console.print(Panel(f"[bold green]✓ Deployment Artifacts Exported[/]\nLocation: [cyan]{deploy_path}[/]", title="Export-to-Deploy", border_style="green"))
 
-	if args.simulate:
-		sim_report = simulate_performance(report, args.simulate)
-		if sim_report and not args.json:
-			from .core.tui import Table
-			from .core.tui import Panel
-			from .core.tui import console
-			
-			table = Table(title=f"[bold yellow]Virtual Simulation: {sim_report['target_hardware']}[/]", box=box.ROUNDED)
-			table.add_column("Metric", style="dim")
-			table.add_column("Predicted Value", justify="right", style="bold yellow")
-			
-			if sim_report["is_oom_predicted"]:
-				table.add_row("Status", "[bold red]OUT OF MEMORY PREDICTED[/]")
-			else:
-				table.add_row("Status", "[bold green]Compatible[/]")
-				
-			l_min, l_max = sim_report["simulated_latency_range_ms"]
-			table.add_row("Simulated Latency", f"{l_max:.2f}ms")
-			
-			if sim_report["simulated_tokens_per_sec"]:
-				table.add_row("Simulated Throughput", f"{sim_report['simulated_tokens_per_sec']:.2f} t/s")
-			
-			if sim_report["simulated_ttft_ms"]:
-				table.add_row("Simulated TTFT", f"{sim_report['simulated_ttft_ms']:.2f} ms")
-				
-			table.add_row("Compute Gain", f"{sim_report['ratios']['compute_gain']:.2fx}")
-			table.add_row("Bandwidth Gain", f"{sim_report['ratios']['bandwidth_gain']:.2fx}")
-			
-			console.print(table)
+	if sim_report and not args.json:
+		from .core.tui import Table
+		from .core.tui import Panel
+		from .core.tui import console
+
+		table = Table(title=f"[bold yellow]Virtual Simulation: {sim_report['target_hardware']}[/]", box=box.ROUNDED)
+		table.add_column("Metric", style="dim")
+		table.add_column("Predicted Value", justify="right", style="bold yellow")
+
+		if sim_report["is_oom_predicted"]:
+			table.add_row("Status", "[bold red]OUT OF MEMORY PREDICTED[/]")
+		else:
+			table.add_row("Status", "[bold green]Compatible[/]")
+
+		l_min, l_max = sim_report["simulated_latency_range_ms"]
+		table.add_row("Simulated Latency", f"{l_max:.2f}ms")
+
+		if sim_report["simulated_tokens_per_sec"]:
+			table.add_row("Simulated Throughput", f"{sim_report['simulated_tokens_per_sec']:.2f} t/s")
+
+		if sim_report["simulated_ttft_ms"]:
+			table.add_row("Simulated TTFT", f"{sim_report['simulated_ttft_ms']:.2f} ms")
+
+		table.add_row("Compute Gain", f"{sim_report['ratios']['compute_gain']:.2fx}")
+		table.add_row("Bandwidth Gain", f"{sim_report['ratios']['bandwidth_gain']:.2fx}")
+
+		console.print(table)
 
 	return 0
 

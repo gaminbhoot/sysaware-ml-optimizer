@@ -180,9 +180,13 @@ export const api = {
   },
 
     // Local File Browsing & Model Analysis
-  async browseModels(): Promise<string | null> {
-    const data = await request<{ status: string; path?: string }>('/api/model/browse');
-    return data.path || null;
+  async listModelFiles(directory?: string) {
+    const query = directory ? `?${new URLSearchParams({ directory })}` : '';
+    return request<{
+      parent: string | null;
+      can_select_directory: boolean;
+      entries: { name: string; path: string; directory: boolean }[];
+    }>(`/api/model/files${query}`);
   },
 
   async analyzeModel(modelPath: string, unsafeLoad: boolean): Promise<{ analysis: ModelAnalysis; strategy: Strategy }> {

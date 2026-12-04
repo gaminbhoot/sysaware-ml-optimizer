@@ -77,6 +77,12 @@ def test_main_prints_json_when_requested(monkeypatch: pytest.MonkeyPatch, capsys
     assert parsed["strategy"]["recommendation"] == "Use FP16 on GPU."
 
 
+def test_main_includes_requested_simulation_in_json(monkeypatch, capsys, sample_report):
+    monkeypatch.setattr(main, "run_pipeline", lambda args: sample_report)
+    assert main.main(["--model-path", "model.pt", "--simulate", "APPLE_M3_MAX", "--json"]) == 0
+    assert "Apple M3 Max" in json.loads(capsys.readouterr().out)["simulation"]["target_hardware"]
+
+
 def test_main_returns_nonzero_for_invalid_goal() -> None:
     code = main.main(["--model-path", "model.pt", "--goal", "not-a-goal"])
     assert code == 2

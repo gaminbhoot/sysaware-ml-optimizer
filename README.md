@@ -160,5 +160,12 @@ SysAware enforces high code quality through a dual-layered test suite:
 *   **Backend (Pytest)**: `pytest tests/test_dual_path_api.py`
 *   **Frontend (Playwright)**: `npx playwright test`
 
+## Runtime notes
+
+- Model Hub's **Browse** opens the server's configured model directories in the browser. Set `SYSAWARE_ALLOWED_MODEL_DIRS` to provide model locations.
+- Voice input sends PCM WAV from the browser. The API also accepts WebM when FFmpeg is installed on the server.
+- CLI `--export-deploy` packages a scriptable PyTorch module as `deploy/model.ts` with an authenticated inference runner. A weights-only checkpoint needs its model architecture before it can serve predictions. Set `SYSAWARE_API_KEY` to start the exported runner. The systemd template reads its key from `/etc/sysaware-model.env`.
+- Docker Compose requires API and admin keys and publishes on localhost by default. Set `SYSAWARE_PUBLISH_HOST` to a LAN address when remote clients should connect.
+
 ## 📜 License
 Distributed under the MIT License.

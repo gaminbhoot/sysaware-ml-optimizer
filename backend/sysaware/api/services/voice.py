@@ -1,149 +1,110 @@
-import tempfile
-import os
+import io
+import shutil
+import subprocess
+import threading
 import wave
-import contextlib
-from pathlib import Path
-from typing import Optional
+
+import anyio
+import numpy as np
 
 from sysaware.infrastructure.logging_utils import get_logger
 
 logger = get_logger("sysaware.voice")
-
-# Lazy-loaded pipeline
+MODEL_ID = "openai/whisper-tiny.en"
+SAMPLE_RATE = 16000
+MAX_SECONDS = 300
 _pipe = None
-_pipe_error: Optional[str] = None
+_model_lock = threading.Lock()
+
+
+class SpeechModelUnavailable(RuntimeError):
+    """Whisper could not be initialized."""
+
 
 def _load_pipeline():
-    global _pipe, _pipe_error
-    if _pipe is not None:
-        return _pipe
-    if _pipe_error is not None:
-        raise RuntimeError(_pipe_error)
-    try:
-        from transformers import pipeline
-        # Use tiny English-only for speed; falls back to multilingual tiny if needed
-        model_id = "openai/whisper-tiny.en"
-        logger.info(f"Loading Whisper pipeline {model_id} (first run downloads ~150MB)...")
-        _pipe = pipeline(
-            "automatic-speech-recognition",
-            model=model_id,
-            device="cpu",
-            chunk_length_s=30,
-        )
-        logger.info("Whisper pipeline ready")
-        return _pipe
-    except Exception as e:
-        _pipe_error = str(e)
-        logger.error(f"Failed to load Whisper pipeline: {e}")
-        raise
-
-def _read_wav_as_array(path: str):
-    """Read wav file as numpy array at 16k, mono. Handles any wav written by frontend."""
-    import numpy as np
-    # Try soundfile first (handles many formats)
-    try:
-        import soundfile as sf
-        data, sr = sf.read(path, dtype="float32")
-        if data.ndim > 1:
-            data = data.mean(axis=1)
-        # Resample if needed — simple linear if librosa not available
-        if sr != 16000:
+    global _pipe
+    with _model_lock:
+        if _pipe is None:
             try:
-                import librosa
-                data = librosa.resample(data, orig_sr=sr, target_sr=16000)
-            except Exception:
-                # naive resample via numpy interp
-                import math
-                duration = len(data) / sr
-                target_len = int(duration * 16000)
-                if target_len > 0:
-                    x_old = np.linspace(0, duration, len(data))
-                    x_new = np.linspace(0, duration, target_len)
-                    data = np.interp(x_new, x_old, data).astype(np.float32)
-        return data, 16000
-    except Exception:
-        pass
-    # Fallback via wave
-    try:
-        import numpy as np
-        with contextlib.closing(wave.open(path, 'r')) as wf:
-            n_channels = wf.getnchannels()
-            sampwidth = wf.getsampwidth()
-            framerate = wf.getframerate()
-            nframes = wf.getnframes()
-            raw = wf.readframes(nframes)
-            if sampwidth == 2:
-                dtype = np.int16
-                max_val = 32768.0
-            elif sampwidth == 4:
-                dtype = np.int32
-                max_val = 2147483648.0
-            else:
-                dtype = np.int16
-                max_val = 32768.0
-            data = np.frombuffer(raw, dtype=dtype).astype(np.float32) / max_val
-            if n_channels > 1:
-                data = data.reshape(-1, n_channels).mean(axis=1)
-            if framerate != 16000:
-                # naive resample
-                import numpy as np
-                duration = len(data) / framerate
-                target_len = int(duration * 16000)
-                if target_len > 0 and len(data) > 1:
-                    x_old = np.linspace(0, duration, len(data))
-                    x_new = np.linspace(0, duration, target_len)
-                    data = np.interp(x_new, x_old, data).astype(np.float32)
-                # else keep as is
-            return data, 16000
-    except Exception as e:
-        logger.error(f"wav read failed: {e}")
-        raise RuntimeError(f"Could not read audio: {e}")
-    raise RuntimeError("No audio decoder available (install soundfile + librosa)")
+                from transformers import pipeline
 
-def transcribe_file(temp_path: str) -> str:
-    """Transcribe a temp wav file, return text."""
-    pipe = _load_pipeline()
+                logger.info("Loading Whisper model %s", MODEL_ID)
+                _pipe = pipeline(
+                    "automatic-speech-recognition", model=MODEL_ID, device="cpu",
+                    chunk_length_s=30, ignore_warning=True,
+                )
+            except Exception as exc:
+                logger.error("Whisper initialization failed: %s", exc)
+                raise SpeechModelUnavailable("Whisper could not load. Check model download access and try again.") from exc
+        return _pipe
+
+
+def _decode_wav(file_bytes: bytes) -> np.ndarray:
     try:
-        # Prefer array input to avoid librosa dependency inside pipeline
-        import numpy as np
-        arr, sr = _read_wav_as_array(temp_path)
-        if arr is None or len(arr) == 0:
-            raise RuntimeError("Empty audio")
-        # Trim silence? not needed
-        result = pipe({"array": arr, "sampling_rate": sr})
-        text = result.get("text", "") if isinstance(result, dict) else str(result)
-        return text.strip()
-    except Exception as e:
-        logger.error(f"Transcription failed: {e}")
-        raise RuntimeError(f"Transcription failed: {e}")
+        with wave.open(io.BytesIO(file_bytes), "rb") as wav:
+            rate = wav.getframerate()
+            frames = wav.getnframes()
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+            if not 0 < frames <= rate * MAX_SECONDS:
+                raise ValueError("Audio must contain up to five minutes of samples.")
+            raw = wav.readframes(frames)
+        if len(raw) != frames * channels * width:
+            raise ValueError("Invalid or truncated WAV audio.")
+        if width == 1:
+            samples = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128) / 128
+        elif width == 3:
+            data = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+            packed = data[:, 0] | (data[:, 1] << 8) | (data[:, 2] << 16)
+            samples = ((packed ^ 0x800000) - 0x800000).astype(np.float32) / 8388608
+        else:
+            samples = np.frombuffer(raw, dtype=f"<i{width}").astype(np.float32)
+            samples /= 2 ** (8 * width - 1)
+        mono = samples.reshape(-1, channels).mean(axis=1)
+        if rate == SAMPLE_RATE:
+            return mono
+        target = np.arange(max(1, round(len(mono) * SAMPLE_RATE / rate))) * rate / SAMPLE_RATE
+        return np.asarray(np.interp(target, np.arange(len(mono)), mono), dtype=np.float32)
+    except (wave.Error, EOFError) as exc:
+        raise ValueError("Invalid WAV audio.") from exc
+
+
+def _decode_recording(file_bytes: bytes, filename: str) -> np.ndarray:
+    if file_bytes.startswith(b"RIFF") or filename.lower().endswith(".wav"):
+        return _decode_wav(file_bytes)
+    if not filename.lower().endswith(".webm"):
+        raise ValueError("Upload PCM WAV or WebM audio.")
+    if shutil.which("ffmpeg") is None:
+        raise ValueError("This audio format requires FFmpeg on the server. Upload PCM WAV instead.")
+    try:
+        decoded = subprocess.run(
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "pipe",
+             "-f", "matroska", "-i", "pipe:0", "-t", str(MAX_SECONDS), "-vn",
+             "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "f32le", "pipe:1"],
+            input=file_bytes, capture_output=True, check=True, timeout=20,
+        )
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise ValueError("Could not decode this audio recording.") from exc
+    if not decoded.stdout:
+        raise ValueError("Empty audio recording.")
+    return np.frombuffer(decoded.stdout, dtype="<f4").copy()
+
+
+def _transcribe(file_bytes: bytes, filename: str) -> str:
+    samples = _decode_recording(file_bytes, filename)
+    if not np.any(samples):
+        return ""
+    pipeline = _load_pipeline()
+    result = pipeline({"array": samples, "sampling_rate": SAMPLE_RATE})
+    if not isinstance(result, dict):
+        raise RuntimeError("Whisper did not return a transcript.")
+    return str(result.get("text", "")).strip()
+
 
 async def transcribe_upload(file_bytes: bytes, filename: str = "audio.wav") -> dict:
-    suffix = Path(filename).suffix or ".wav"
-    # Guard empty
-    if not file_bytes or len(file_bytes) < 100:
-        raise ValueError("Empty audio file")
+    if not file_bytes:
+        raise ValueError("Empty audio file.")
     if len(file_bytes) > 10 * 1024 * 1024:
-        raise ValueError("Audio too large (max 10MB)")
-
-    # Write to temp
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(file_bytes)
-        tmp_path = tmp.name
-
-    try:
-        # Fast path: if file is webm/opus, frontend should have sent wav, but handle anyway
-        # If it's webm, try to let pipeline handle it directly (it may use ffmpeg) — else error will surface
-        text = await _run_in_thread(transcribe_file, tmp_path)
-        if not text:
-            text = ""
-        return {"status": "success", "text": text.strip(), "language": "en"}
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except:
-            pass
-
-import anyio
-
-async def _run_in_thread(func, *args):
-    return await anyio.to_thread.run_sync(lambda: func(*args))
+        raise ValueError("Audio exceeds the 10 MB upload limit.")
+    text = await anyio.to_thread.run_sync(_transcribe, file_bytes, filename)
+    return {"status": "success", "text": text, "language": "en"}

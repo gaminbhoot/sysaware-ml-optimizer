@@ -78,7 +78,7 @@ def load_model_from_path(model_path: str, unsafe_load: bool = False) -> Any:
         )
 
     # Handle single Safetensors file
-    if path.suffix == ".safetensors":
+    if path.suffix.lower() == ".safetensors":
         try:
             from safetensors.torch import load_file
             return load_file(str(path), device="cpu")

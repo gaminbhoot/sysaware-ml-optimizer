@@ -159,7 +159,10 @@ export const ChatWorkspace = ({
           {!isInitialState && (
             <>
               <button
-                onClick={() => updateActiveChatMessages([{ role: 'assistant', content: 'Session reset.' }])}
+                onClick={() => {
+                  if (isTyping) stopGeneration();
+                  updateActiveChatMessages([{ role: 'assistant', content: 'Session reset.' }]);
+                }}
                 className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] flex items-center justify-center text-white/50 hover:text-white transition-all"
                 title="Clear Chat"
               >

@@ -58,7 +58,7 @@ export function useChatStream({
       requestHistory.unshift({ role: 'system', content: systemPrompt });
     }
 
-    let assistantMsg: Message = {
+    const assistantMsg: Message = {
       role: 'assistant',
       content: '',
       thinking: '',
@@ -76,11 +76,10 @@ export function useChatStream({
     let hasError = false;
 
     const applyAssistantUpdate = (msg: Message) => {
-      assistantMsg = msg;
       setConversations(prev => prev.map(c => {
-        if (c.id === currentChatId) {
+        if (c.id === currentChatId && c.messages.length === finalHistory.length) {
           const msgs = [...c.messages];
-          msgs[msgs.length - 1] = assistantMsg;
+          msgs[msgs.length - 1] = msg;
           return { ...c, messages: msgs };
         }
         return c;
@@ -148,7 +147,8 @@ export function useChatStream({
       );
       // If stream ended with no content and no error, surface a helpful empty-response error
       if (!hasError && !fullContent.trim()) {
-        const emptyErr = `No response from LM Studio at ${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}. Is a model loaded and the Local Server ON?`;
+        const runtimeName = runtime === 'ollama' ? 'Ollama' : 'LM Studio';
+        const emptyErr = `No response from ${runtimeName} at ${lmStudioHost || '127.0.0.1'}:${lmStudioPort || 1234}. Check that the runtime is running and the model is available.`;
         addNotification({ type: 'error', title: 'No Response', message: emptyErr });
         // Only overwrite if the placeholder is still empty
         setConversations(prev => {
@@ -178,8 +178,15 @@ export function useChatStream({
         });
       }
     } catch (e: any) {
-      if (e.name === 'AbortError') {
-        console.log('Stream aborted');
+      if (controller.signal.aborted) {
+        setConversations(prev => prev.map(conversation => {
+          if (conversation.id !== currentChatId || conversation.messages.length !== finalHistory.length) return conversation;
+          const last = conversation.messages.at(-1);
+          if (last?.role !== 'assistant') return conversation;
+          const previous = conversation.messages.slice(0, -1);
+          const messages = last.content || last.thinking ? [...previous, { ...last, isThinking: false }] : previous;
+          return { ...conversation, messages };
+        }));
       } else {
         const rawMsg = e?.message || String(e);
         const isFetchFail = /failed to fetch/i.test(rawMsg);

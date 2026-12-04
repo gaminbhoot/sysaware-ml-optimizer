@@ -43,7 +43,7 @@ export const ConversationSidebar = ({
           animate={{ width: 260, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
           transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-col border-r border-white/10 h-full bg-[#0a0a0c] overflow-hidden flex-shrink-0 relative z-20"
+          className="flex flex-col border-r border-white/10 h-full bg-[#0a0a0c] overflow-hidden flex-shrink-0 absolute left-0 lg:relative z-20"
         >
           <div className="p-5 border-b border-white/10 flex items-center justify-between">
             <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Conversations</span>

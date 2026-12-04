@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { FolderOpen, Link2, Search, RefreshCcw, Trash2, Database, Globe } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { api } from '../../lib/api';
+import { ModelFilesDialog } from './ModelFilesDialog';
 import { DownloadedModelCard } from './DownloadedModelCard';
 
 interface ModelSelectionPanelProps {
@@ -125,22 +125,7 @@ export const ModelSelectionPanel = ({
                 />
                 <Database className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within/input:text-emerald transition-colors" size={16} />
               </div>
-              <button
-                onClick={async () => {
-                  try {
-                    const path = await api.browseModels();
-                    if (path) {
-                      setModelPath(path);
-                    }
-                  } catch (e) {
-                    console.error('Browse failed', e);
-                  }
-                }}
-                className="flex items-center justify-center gap-2 px-5 rounded-xl bg-white/5 border border-white/10 text-white font-mono text-[9px] uppercase tracking-widest hover:bg-white/10 hover:border-white/20 transition-all active:scale-95 h-10"
-              >
-                <FolderOpen size={14} />
-                Browse
-              </button>
+              <ModelFilesDialog onSelect={setModelPath} />
             </div>
           </div>
         ) : (

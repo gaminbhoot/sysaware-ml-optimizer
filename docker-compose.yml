@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "${SYSAWARE_PUBLISH_HOST:-127.0.0.1}:8000:8000"
     volumes:
       - ./models:/app/models
       # Persist the database, telemetry records, and other data files
@@ -14,7 +14,6 @@ services:
     environment:
       - ENV=production
       - SYSAWARE_BIND=0.0.0.0
-      # IMPORTANT: Change these default placeholders in production to secure tokens
-      - SYSAWARE_API_KEY=prod_api_key_placeholder_change_me
-      - SYSAWARE_ADMIN_KEY=prod_admin_key_placeholder_change_me
+      - SYSAWARE_API_KEY=${SYSAWARE_API_KEY:?Set a SysAware API key}
+      - SYSAWARE_ADMIN_KEY=${SYSAWARE_ADMIN_KEY:?Set a separate SysAware admin key}
     restart: unless-stopped

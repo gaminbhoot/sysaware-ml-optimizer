@@ -3,6 +3,7 @@ import sys
 import re
 import time
 import subprocess
+from pathlib import Path
 import anyio
 from huggingface_hub import HfApi
 
@@ -13,6 +14,7 @@ from sysaware.infrastructure.clients import RuntimeConnectionError
 from sysaware.infrastructure.clients import ollama as ollama
 from sysaware.infrastructure.clients import lmstudio as lms
 from sysaware.infrastructure.model_loader import load_model_from_path
+from sysaware.infrastructure import model_loader
 from sysaware.infrastructure.logging_utils import get_logger
 
 logger = get_logger("sysaware.api.services.models")
@@ -230,6 +232,36 @@ async def browse_model_file(is_path_allowed_fn) -> dict:
         if file_path and not is_path_allowed_fn(file_path):
             return {"status": "error", "error_type": "path_not_allowed", "detail": "Access denied: Model path is outside configured model directories."}
         return {"status": "success", "path": file_path}
+
+
+def list_model_files(directory: str | None = None) -> dict:
+    """List directories and loadable checkpoints inside the model allowlist."""
+    if directory is None:
+        entries = [Path(path) for path in model_loader.ALLOWED_MODEL_DIRS if Path(path).is_dir()]
+        parent = None
+        selectable = False
+    else:
+        if not model_loader.is_path_allowed(directory):
+            raise PermissionError("This directory is outside the configured model directories.")
+        folder = Path(directory).resolve()
+        if not folder.is_dir():
+            raise FileNotFoundError("Model directory not found.")
+        entries = [
+            entry for entry in folder.iterdir()
+            if (entry.is_dir() or (entry.is_file() and entry.suffix.lower() in {".pt", ".pth", ".bin", ".safetensors"}))
+            and model_loader.is_path_allowed(str(entry))
+        ]
+        parent = str(folder.parent) if model_loader.is_path_allowed(str(folder.parent)) else None
+        selectable = (folder / "config.json").is_file() or any(folder.glob("*.safetensors"))
+
+    return {
+        "parent": parent,
+        "can_select_directory": selectable,
+        "entries": [
+            {"name": entry.name, "path": str(entry), "directory": entry.is_dir()}
+            for entry in sorted(entries, key=lambda entry: (not entry.is_dir(), entry.name.casefold()))
+        ],
+    }
 
 async def analyze_model(model_path: str, unsafe_load: bool) -> dict:
     """Analyze the architecture of a PyTorch model and return parameter count, layer structure, etc."""

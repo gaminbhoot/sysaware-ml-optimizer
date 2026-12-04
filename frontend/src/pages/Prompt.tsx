@@ -21,8 +21,8 @@ export const Prompts = () => {
   
   // Layout states
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [isLabSidebarOpen, setIsLabSidebarOpen] = useState(true);
-  const [isConversationsSidebarOpen, setIsConversationsSidebarOpen] = useState(true);
+  const [isLabSidebarOpen, setIsLabSidebarOpen] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
+  const [isConversationsSidebarOpen, setIsConversationsSidebarOpen] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
 
   // System Prompt & Models
   const [selectedModel, setSelectedModel] = useState<string>('');
@@ -267,7 +267,10 @@ export const Prompts = () => {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white selection:bg-emerald/30 overflow-hidden flex flex-col h-screen">
+    <div className={cn(
+      "min-h-screen bg-black text-white selection:bg-emerald/30 flex flex-col",
+      isChatOpen && "h-screen overflow-hidden"
+    )}>
       
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none z-0">
@@ -305,15 +308,15 @@ export const Prompts = () => {
       )}
 
       <div className={cn(
-        "relative z-10 flex-1 flex overflow-hidden w-full",
+        "relative z-10 flex-1 flex min-h-0 w-full",
         isChatOpen 
-          ? "px-0 pb-0 gap-0 max-w-none" 
+          ? "overflow-hidden px-0 pb-0 gap-0 max-w-none"
           : "px-6 md:px-12 pb-8 gap-6 max-w-[1800px] mx-auto"
       )}>
         
         {/* CLOSED CHAT LAYOUT: Center standalone Prompt Lab */}
         {!isChatOpen && (
-          <div className="w-full max-w-5xl mx-auto h-full flex flex-col animate-fade-in">
+          <div className="w-full max-w-5xl mx-auto flex flex-col">
             <PromptLab
               isSidebar={false}
               labInput={labInput}
@@ -393,7 +396,7 @@ export const Prompts = () => {
                   animate={{ width: 420, opacity: 1 }}
                   exit={{ width: 0, opacity: 0 }}
                   transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-shrink-0 h-full overflow-hidden flex flex-col border-l border-white/10 bg-[#0a0a0c]/90 relative z-20"
+                  className="flex-shrink-0 max-w-[90vw] h-full overflow-hidden flex flex-col border-l border-white/10 bg-[#0a0a0c] absolute right-0 xl:relative z-20"
                 >
                   <PromptLab
                     isSidebar={true}

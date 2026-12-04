@@ -1,4 +1,5 @@
 import os
+import anyio
 from fastapi import APIRouter, HTTPException
 
 from ..schemas import (
@@ -33,6 +34,16 @@ async def browse_model():
         if isinstance(e, HTTPException):
             raise e
         handle_api_exception(e)
+
+@router.get("/model/files")
+async def list_model_files(directory: str | None = None):
+    try:
+        return await anyio.to_thread.run_sync(models_svc.list_model_files, directory)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
 
 @router.post("/model/analyze")
 async def analyze_model(req: AnalyzeRequest):

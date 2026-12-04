@@ -48,3 +48,16 @@ test('shows the optimization error and keeps the original prompt on failure', as
   await expect(input).toHaveValue('Test this prompt.');
   await expect(page.getByRole('button', { name: 'Inject to Chat' })).toBeHidden();
 });
+
+test('keeps the typed prompt when entering Prompt Lab from Model Hub', async ({ page }) => {
+  await page.route('**/api/prompt/optimize', route => route.fulfill({
+    json: { status: 'success', result: { optimized_prompt: 'Summarize the results.', removed_words: [] } },
+  }));
+  await page.goto('/model');
+  await page.getByRole('link', { name: 'Prompts', exact: true }).click();
+  await page.getByPlaceholder('Enter a prompt to analyze and optimize...').fill('Please summarize the results.');
+  const request = page.waitForRequest('**/api/prompt/optimize');
+  await page.getByRole('button', { name: 'Optimize Flow' }).click();
+  expect((await request).postDataJSON().prompt).toBe('Please summarize the results.');
+  await expect(page.getByRole('button', { name: 'Inject to Chat' })).toBeVisible();
+});

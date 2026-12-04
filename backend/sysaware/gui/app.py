@@ -322,10 +322,8 @@ with col_left:
     st.markdown('<div class="octa-section">02 / Model Input</div>', unsafe_allow_html=True)
 
     def on_model_path_change():
-        if "model_analysis" in st.session_state:
-            del st.session_state["model_analysis"]
-        if "model" in st.session_state:
-            del st.session_state["model"]
+        for key in ("model_analysis", "model", "baseline", "strategy", "best_config", "best_model", "best_result"):
+            st.session_state.pop(key, None)
 
     def select_file():
         import sys
@@ -362,9 +360,7 @@ with col_left:
         model_path = st.text_input("Model path (.pt / .pth)", key="model_path_input", placeholder="e.g. /models/resnet50.pt", on_change=on_model_path_change)
     with col_btn:
         st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
-        if st.button("📁 Browse", key="btn_browse"):
-            select_file()
-            st.rerun()
+        st.button("📁 Browse", key="btn_browse", on_click=select_file)
 
     unsafe_load = st.checkbox("Unsafe load (advanced)", value=False, help="Allow full-module checkpoints that require unpickling. Only enable for trusted files.")
 
