@@ -83,6 +83,46 @@ def test_main_includes_requested_simulation_in_json(monkeypatch, capsys, sample_
     assert "Apple M3 Max" in json.loads(capsys.readouterr().out)["simulation"]["target_hardware"]
 
 
+def test_model_folders_keep_distinct_cached_benchmarks(tmp_path, monkeypatch):
+    from safetensors.torch import save_file
+    from sysaware.infrastructure import memoization
+
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(main, "discover_server", lambda: None)
+    monkeypatch.setattr(memoization, "CACHE_FILE", str(tmp_path / "cache.json"))
+
+    first, second = tmp_path / "model-a", tmp_path / "model-b"
+    for folder, size in ((first, 2), (second, 3)):
+        folder.mkdir()
+        save_file({"weight": torch.ones(size, size)}, str(folder / "weights.safetensors"))
+
+    first_report = main.run_pipeline(main.parse_args(["--model-path", str(first), "--json"]))
+    second_report = main.run_pipeline(main.parse_args(["--model-path", str(second), "--json"]))
+
+    assert first_report["model_hash"] != second_report["model_hash"]
+    assert first_report["model_analysis"]["num_params"] == 4
+    assert second_report["model_analysis"]["num_params"] == 9
+
+
+def test_cached_benchmark_uses_current_prompt(tmp_path, monkeypatch):
+    from safetensors.torch import save_file
+    from sysaware.infrastructure import memoization
+
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(main, "discover_server", lambda: None)
+    cache = tmp_path / "cache.json"
+    monkeypatch.setattr(memoization, "CACHE_FILE", str(cache))
+    checkpoint = tmp_path / "model.safetensors"
+    save_file({"weight": torch.ones(2, 2)}, str(checkpoint))
+
+    base_args = ["--model-path", str(checkpoint), "--json"]
+    main.run_pipeline(main.parse_args(base_args + ["--optimize-prompt", "--prompt-text", "Summarize the alpha results."]))
+    report = main.run_pipeline(main.parse_args(base_args + ["--optimize-prompt", "--prompt-text", "Summarize the beta results."]))
+    assert report["prompt_optimizer"]["original_prompt"] == "Summarize the beta results."
+    assert main.run_pipeline(main.parse_args(base_args))["prompt_optimizer"] is None
+    assert "alpha results" not in cache.read_text(encoding="utf-8")
+
+
 def test_main_returns_nonzero_for_invalid_goal() -> None:
     code = main.main(["--model-path", "model.pt", "--goal", "not-a-goal"])
     assert code == 2

@@ -1,20 +1,34 @@
 import hashlib
 import os
+from pathlib import Path
+
+
+def _hash_file(path: Path, chunk_size: int) -> bytes:
+    digest = hashlib.sha256()
+    with path.open("rb") as checkpoint:
+        for block in iter(lambda: checkpoint.read(chunk_size), b""):
+            digest.update(block)
+    return digest.digest()
+
 
 def calculate_model_hash(model_path: str, chunk_size: int = 1024 * 1024) -> str:
-    """
-    Generates a SHA-256 hash of the model file. 
-    Used as a fingerprint to ensure benchmarks are uniquely mapped to specific weights.
-    Reads in chunks to maintain low memory footprint even for multi-GB models.
-    """
-    if not model_path or not os.path.exists(model_path):
+    """Fingerprint a checkpoint file or a directory of model files."""
+    if not model_path:
         return "unknown"
-    
-    sha256_hash = hashlib.sha256()
+    model = Path(model_path)
     try:
-        with open(model_path, "rb") as f:
-            for byte_block in iter(lambda: f.read(chunk_size), b""):
-                sha256_hash.update(byte_block)
-        return sha256_hash.hexdigest()
-    except Exception:
+        if model.is_file():
+            return _hash_file(model, chunk_size).hex()
+        if not model.is_dir():
+            return "unknown"
+
+        files = sorted(path for path in model.rglob("*") if path.is_file())
+        if not files:
+            return "unknown"
+        digest = hashlib.sha256(b"sysaware:model-directory:v1\0")
+        for path in files:
+            digest.update(os.fsencode(path.relative_to(model).as_posix()) + b"\0")
+            digest.update(_hash_file(path, chunk_size))
+        return digest.hexdigest()
+    except OSError:
         return "error_calculating_hash"

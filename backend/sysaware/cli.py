@@ -391,6 +391,9 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 		cached_report = None if getattr(args, "export_deploy", False) else get_cached_strategy(model_hash, goal, system_profile)
 		if cached_report:
 			cached_report["model_path"] = args.model_path
+			cached_report["prompt_optimizer"] = (
+				optimize_prompt(args.prompt_text, args.prompt_type) if args.optimize_prompt else None
+			)
 			if server_url:
 				report_telemetry(server_url, cached_report)
 			return cached_report
@@ -454,7 +457,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
 		)
 
 		# 4. Save to cache for future runs
-		save_strategy_to_cache(model_hash, goal, system_profile, report)
+		save_strategy_to_cache(model_hash, goal, system_profile, {**report, "prompt_optimizer": None})
 		
 		# 5. Final report to server if approved
 		if server_url:
