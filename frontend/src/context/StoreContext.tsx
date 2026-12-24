@@ -19,15 +19,6 @@ interface StoreState {
   setLmStudioPort: Dispatch<SetStateAction<number>>;
   selectedClient: Runtime;
   setSelectedClient: Dispatch<SetStateAction<Runtime>>;
-  // Live Tuning State
-  isTuning: boolean;
-  setIsTuning: Dispatch<SetStateAction<boolean>>;
-  tuningProgress: string;
-  setTuningProgress: Dispatch<SetStateAction<string>>;
-  tuningCandidates: any[];
-  setTuningCandidates: Dispatch<SetStateAction<any[]>>;
-  winningConfig: any;
-  setWinningConfig: Dispatch<SetStateAction<any>>;
   // Path A: Diagnostic State
   isDiagnosing: boolean;
   setIsDiagnosing: Dispatch<SetStateAction<boolean>>;
@@ -55,12 +46,6 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
   const [lmStudioHost, setLmStudioHost] = useState("127.0.0.1");
   const [lmStudioPort, setLmStudioPort] = useState(1234);
   const [selectedClient, setSelectedClient] = useState<Runtime>('lmstudio');
-  
-  // Live Tuning
-  const [isTuning, setIsTuning] = useState(false);
-  const [tuningProgress, setTuningProgress] = useState("Idle");
-  const [tuningCandidates, setTuningCandidates] = useState<any[]>([]);
-  const [winningConfig, setWinningConfig] = useState<any>(null);
 
   // Path A
   const [isDiagnosing, setIsDiagnosing] = useState(false);
@@ -83,10 +68,6 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       lmStudioHost, setLmStudioHost,
       lmStudioPort, setLmStudioPort,
       selectedClient, setSelectedClient,
-      isTuning, setIsTuning,
-      tuningProgress, setTuningProgress,
-      tuningCandidates, setTuningCandidates,
-      winningConfig, setWinningConfig,
       isDiagnosing, setIsDiagnosing,
       diagnosticFindings, setDiagnosticFindings,
       isRuntimeTuning, setIsRuntimeTuning,

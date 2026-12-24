@@ -13,7 +13,6 @@ describe('StoreContext', () => {
 
     expect(result.current.goal).toBe('latency');
     expect(result.current.modelPath).toBe('');
-    expect(result.current.isTuning).toBe(false);
     expect(result.current.systemProfile).toBe(null);
   });
 

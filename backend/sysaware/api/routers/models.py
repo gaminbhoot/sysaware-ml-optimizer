@@ -9,7 +9,6 @@ from ..schemas import (
     DriftRequest,
 )
 from ..helpers import (
-    is_path_allowed,
     validate_model_path_and_load,
     validate_host_and_port,
     handle_api_exception,
@@ -22,18 +21,6 @@ from sysaware.infrastructure.logging_utils import get_logger
 logger = get_logger("sysaware.api.routers.models")
 
 router = APIRouter(prefix="/api")
-
-@router.get("/model/browse")
-async def browse_model():
-    try:
-        res = await models_svc.browse_model_file(is_path_allowed)
-        if res.get("status") == "error":
-            raise HTTPException(status_code=400, detail=res["detail"])
-        return res
-    except Exception as e:
-        if isinstance(e, HTTPException):
-            raise e
-        handle_api_exception(e)
 
 @router.get("/model/files")
 async def list_model_files(directory: str | None = None):

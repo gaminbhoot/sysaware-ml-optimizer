@@ -171,10 +171,6 @@ class SysAwareTUI:
     def update_progress(self):
         self.layout["progress_panel"].update(Panel(self.progress, title="[bold green]Autotuning Engine[/]", border_style="green"))
 
-    def add_log(self, message: str, style: str = "white"):
-        # In a real TUI we'd use a collections.deque for logs, but for simplicity:
-        pass
-
     def start_candidate(self, name: str):
         if name not in self.tasks:
             self.tasks[name] = self.progress.add_task(f"Evaluating {name}...", total=100)

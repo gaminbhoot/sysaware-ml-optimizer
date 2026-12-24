@@ -55,12 +55,3 @@ class StrategyResult(TypedDict):
     device: str
     rationale: str
     recommendation: str
-
-
-class PromptOptimizationResult(TypedDict):
-    original_prompt: str
-    optimized_prompt: str
-    suggestions: list[str]
-    removed_words: list[str]
-    before_score: int
-    after_score: int
