@@ -1,6 +1,8 @@
 import importlib.util
 import runpy
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -54,3 +56,11 @@ def test_built_frontend_serves_deep_links_and_preserves_404s(built_frontend_clie
     assert built_frontend_client.get("/assets/missing.js", headers=headers).status_code == 404
     assert built_frontend_client.get("/api/missing", headers=headers).status_code == 404
     assert built_frontend_client.get("/api/health").status_code == 200
+
+
+def test_workers_can_reload_a_directly_started_server():
+    """Spawned workers rerun the server file under the name __mp_main__."""
+    server = Path(__file__).resolve().parents[1] / "backend" / "sysaware" / "server.py"
+    code = f"import runpy; runpy.run_path({str(server)!r}, run_name='__mp_main__')"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr

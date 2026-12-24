@@ -3,8 +3,8 @@ import os
 import sys
 from pathlib import Path
 
-# Ensure the backend directory is in sys.path and package context is set for direct execution
-if __name__ == "__main__" and __package__ is None:
+# Set the package context when this file runs directly. Spawned workers rerun it as "__mp_main__".
+if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     __package__ = "sysaware"
 else:
