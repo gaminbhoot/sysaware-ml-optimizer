@@ -1,63 +1,52 @@
 from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter
 from typing import Any, Callable, Generator
+from uuid import uuid4
 from sysaware.infrastructure.clients import RuntimeConnectionError
 
+SHORT_CONTEXT = ""
+LONG_CONTEXT = "The quick brown fox jumps over the lazy dog. " * 100  # roughly 1,000 tokens
 
-def runtime_benchmark_generator(model_id: str, complete: Callable[[], int]) -> Generator[dict[str, Any], None, None]:
-    """Measure aggregate throughput at one and two requests on the current runtime."""
+TESTS = [
+    ("single", 1, SHORT_CONTEXT, "Testing one request."),
+    ("concurrent", 2, SHORT_CONTEXT, "Testing two requests at once."),
+    ("long_prompt", 1, LONG_CONTEXT, "Testing a long prompt."),
+]
+
+
+def _prompt(context: str) -> str:
+    # Runtimes cache repeated prompts, so a unique start keeps every request a full measurement.
+    return f"Run {uuid4()}. {context}Count from 1 to 200, one number per line."
+
+
+def runtime_benchmark_generator(model_id: str, complete: Callable[[str], dict]) -> Generator[dict[str, Any], None, None]:
+    """Measure generation speed and time to first token with the current runtime settings."""
     samples = []
     yield {"status": "starting", "mode": "benchmark", "message": f"Benchmarking {model_id} with the current runtime settings."}
-    for concurrency in (1, 2):
-        yield {"status": "tuning", "message": f"Testing concurrency {concurrency}."}
-        start = perf_counter()
-        try:
+    try:
+        yield {"status": "tuning", "message": "Loading the model and warming up."}
+        complete(_prompt(SHORT_CONTEXT))
+        for test, concurrency, context, message in TESTS:
+            yield {"status": "tuning", "message": message}
+            start = perf_counter()
             with ThreadPoolExecutor(max_workers=concurrency) as executor:
-                requests_in_flight = [executor.submit(complete) for _ in range(concurrency)]
-                output_tokens = sum(request.result() for request in requests_in_flight)
-        except RuntimeConnectionError as exc:
-            yield {"status": "error", "code": "runtime_unavailable", "detail": str(exc)}
-            return
-        elapsed = perf_counter() - start
-        samples.append({
-            "concurrency": concurrency,
-            "output_tokens": output_tokens,
-            "elapsed_seconds": elapsed,
-            "tokens_per_second": output_tokens / elapsed,
-        })
-        yield {"status": "progress", "message": f"Generated {output_tokens} tokens in {elapsed:.2f} seconds."}
+                results = list(executor.map(complete, [_prompt(context) for _ in range(concurrency)]))
+            elapsed = perf_counter() - start
+            output_tokens = sum(result["output_tokens"] for result in results)
+            sample = {
+                "test": test,
+                "concurrency": concurrency,
+                "output_tokens": output_tokens,
+                "elapsed_seconds": elapsed,
+                # Per request, as the runtime reports it.
+                "tokens_per_second": sum(result["tokens_per_second"] for result in results) / concurrency,
+                "time_to_first_token_seconds": sum(result["time_to_first_token_seconds"] for result in results) / concurrency,
+                # A runtime may queue requests, so combined speed has to come from the clock.
+                "combined_tokens_per_second": output_tokens / elapsed,
+            }
+            samples.append(sample)
+            yield {"status": "progress", "message": f"{sample['tokens_per_second']:.1f} tok/s per request, first token in {sample['time_to_first_token_seconds']:.2f} s."}
+    except RuntimeConnectionError as exc:
+        yield {"status": "error", "code": "runtime_unavailable", "detail": str(exc)}
+        return
     yield {"status": "complete", "mode": "benchmark", "samples": samples}
-
-def runtime_tune_generator(model_id: str, source: str, system_profile: dict) -> Generator[dict[str, Any], None, None]:
-    """Return illustrative settings for a simulated runtime tuning session."""
-    # shortcut: simulated inputs and output, replace with runtime measurements when benchmarking is implemented
-    yield {"status": "starting", "mode": "simulation", "message": f"Simulating settings for {model_id} ({source})."}
-    
-    # 1. Context Length
-    yield {"status": "tuning", "step": "context_length", "message": "Choosing an example context length from the VRAM profile."}
-    vram_gb = system_profile.get("gpu_vram_gb", 8.0)
-    max_ctx = 32768 if vram_gb >= 24 else 8192
-    yield {"status": "progress", "step": "context_length", "result": max_ctx, "message": f"Example context length: {max_ctx} tokens."}
-    
-    # 2. Layer Split
-    yield {"status": "tuning", "step": "layer_split", "message": "Preparing an example GPU/CPU split."}
-    yield {"status": "progress", "step": "layer_split", "result": {"gpu_layers": "all", "cpu_layers": 0}, "message": "Example split: 100% GPU."}
-    
-    # 3. Concurrency
-    yield {"status": "tuning", "step": "concurrency", "message": "Preparing sample throughput across concurrent streams."}
-    concurrency_data = [
-        {"streams": 1, "tok_s": 45.2},
-        {"streams": 2, "tok_s": 42.1},
-        {"streams": 4, "tok_s": 35.8}
-    ]
-    yield {"status": "progress", "step": "concurrency", "result": concurrency_data, "message": "Sample throughput is lowest at 4 streams."}
-    
-    yield {
-        "status": "complete",
-        "mode": "simulation",
-        "optimal_config": {
-            "num_ctx": max_ctx,
-            "num_gpu": -1, # All
-            "concurrency_limit": 3
-        }
-    }

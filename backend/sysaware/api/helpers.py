@@ -64,8 +64,6 @@ def worker_wrapper(func_name, args, queue):
             func = autotune_worker
         elif func_name == "diagnose_worker":
             func = diagnose_worker
-        elif func_name == "tune_runtime_worker":
-            func = tune_runtime_worker
         elif func_name == "benchmark_runtime_worker":
             func = benchmark_runtime_worker
         elif func_name == "chat_worker":
@@ -90,17 +88,13 @@ def diagnose_worker(model_path, unsafe_load):
     import sysaware.core.diagnostic as diag
     return diag.diagnostic_generator(model_obj)
 
-def tune_runtime_worker(model_id, source, system_profile):
-    import sysaware.core.tuner as tuner
-    return tuner.runtime_tune_generator(model_id, source, system_profile)
-
 def benchmark_runtime_worker(model_id: str, runtime: str, host: str, port: int):
     from functools import partial
     from sysaware.core.tuner import runtime_benchmark_generator
-    from sysaware.infrastructure.clients.benchmark import completion_token_count
+    from sysaware.infrastructure.clients.benchmark import measure_completion
 
     return runtime_benchmark_generator(
-        model_id, partial(completion_token_count, model_id, runtime, host, port)
+        model_id, partial(measure_completion, model_id, runtime, host, port)
     )
 
 def chat_worker(port, host, messages, model_id, runtime=None):

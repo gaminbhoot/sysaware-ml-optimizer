@@ -104,7 +104,7 @@ async def tune_runtime_stream(req: RuntimeTuneRequest):
     source = req.source.lower().replace(" ", "")
     if source == "lms":
         source = "lmstudio"
-    if source not in {"lmstudio", "ollama", "local"}:
+    if source not in {"lmstudio", "ollama"}:
         raise HTTPException(status_code=400, detail="Select LM Studio or Ollama to run a runtime benchmark.")
     port = req.port if req.port is not None else (11434 if source == "ollama" else 1234)
     validate_host_and_port(req.host, port)
@@ -113,7 +113,7 @@ async def tune_runtime_stream(req: RuntimeTuneRequest):
 
     async def event_generator():
         updates = optimize_svc.tune_runtime_stream(
-            req.model_id, source, req.system_profile, config.RUNNER_TUNE_STREAM_TIMEOUT, req.host, port
+            req.model_id, source, config.RUNNER_TUNE_STREAM_TIMEOUT, req.host, port
         )
         try:
             async with aclosing(updates):

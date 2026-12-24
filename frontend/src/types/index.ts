@@ -82,10 +82,13 @@ export interface RuntimeTuningProgress {
 }
 
 export interface RuntimeBenchmarkSample {
+  test: 'single' | 'concurrent' | 'long_prompt';
   concurrency: number;
   output_tokens: number;
   elapsed_seconds: number;
   tokens_per_second: number;
+  time_to_first_token_seconds: number;
+  combined_tokens_per_second: number;
 }
 
 export type RuntimeTuningEvent = RuntimeTuningProgress

@@ -78,8 +78,8 @@ test.describe('Model Hub Functional Validation', () => {
     await page.route('**/api/tune/runtime/stream', route => route.fulfill(eventStream(
       { status: 'progress', message: 'Generated 48 tokens in 2.00 seconds.' },
       { status: 'complete', mode: 'benchmark', samples: [
-        { concurrency: 1, output_tokens: 24, elapsed_seconds: 2, tokens_per_second: 12 },
-        { concurrency: 2, output_tokens: 48, elapsed_seconds: 2, tokens_per_second: 24 },
+        { test: 'single', concurrency: 1, output_tokens: 24, elapsed_seconds: 2, tokens_per_second: 12, time_to_first_token_seconds: 0.1, combined_tokens_per_second: 12 },
+        { test: 'concurrent', concurrency: 2, output_tokens: 48, elapsed_seconds: 2, tokens_per_second: 13, time_to_first_token_seconds: 0.2, combined_tokens_per_second: 24 },
       ] },
     )));
     await page.getByRole('button', { name: 'Client Bridge' }).click();
@@ -89,6 +89,6 @@ test.describe('Model Hub Functional Validation', () => {
     await expect(page.getByRole('heading', { name: 'Runtime Benchmark' })).toBeVisible();
     await page.getByRole('button', { name: 'Run Benchmark' }).click();
     await expect(page.getByText('12.0 tok/s', { exact: true })).toBeVisible();
-    await expect(page.getByText('24.0 tok/s', { exact: true })).toBeVisible();
+    await expect(page.getByText('24.0 tok/s combined', { exact: true })).toBeVisible();
   });
 });

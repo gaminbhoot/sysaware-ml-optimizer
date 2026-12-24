@@ -1,6 +1,12 @@
 import { Zap, RefreshCcw, Activity } from 'lucide-react';
 import type { ModelAnalysis, RuntimeBenchmarkSample, RuntimeTuningProgress } from '../types';
 
+const TEST_LABELS: Record<RuntimeBenchmarkSample['test'], string> = {
+  single: 'One request',
+  concurrent: 'Two requests at once',
+  long_prompt: 'Long prompt',
+};
+
 interface TuneTabProps {
   modelAnalysis: ModelAnalysis | null;
   isRuntimeTuning: boolean;
@@ -28,7 +34,7 @@ export const TuneTab = ({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h3 className="text-2xl font-light mb-2">Runtime Benchmark</h3>
-            <p className="text-sm text-white/40">Compare one request with two concurrent requests using the current runtime settings.</p>
+            <p className="text-sm text-white/40">Measures real speed with one request, two at once, and a long prompt.</p>
           </div>
           <button
             onClick={runRuntimeTuner}
@@ -41,12 +47,13 @@ export const TuneTab = ({
         </div>
 
         {runtimeSamples.length > 0 && (
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-4">
             {runtimeSamples.map(sample => (
-              <div key={sample.concurrency} className="bg-white/[0.03] border border-white/5 rounded-2xl p-6">
-                <p className="text-sm text-white/60">{sample.concurrency === 1 ? 'One request' : 'Two concurrent requests'}</p>
-                <p className="text-3xl font-mono my-3">{sample.tokens_per_second.toFixed(1)} tok/s</p>
-                <p className="text-xs text-white/60">{sample.output_tokens} tokens in {sample.elapsed_seconds.toFixed(2)} s</p>
+              <div key={sample.test} className="bg-white/[0.03] border border-white/5 rounded-2xl p-6">
+                <p className="text-sm text-white/60">{TEST_LABELS[sample.test]}</p>
+                <p className="text-xl font-mono my-3 whitespace-nowrap">{sample.tokens_per_second.toFixed(1)} tok/s</p>
+                <p className="text-xs text-white/60">First token in {sample.time_to_first_token_seconds.toFixed(2)} s</p>
+                {sample.concurrency > 1 && <p className="text-xs text-white/60">{sample.combined_tokens_per_second.toFixed(1)} tok/s combined</p>}
               </div>
             ))}
           </div>
