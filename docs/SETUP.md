@@ -37,7 +37,9 @@ python backend/sysaware/cli.py --model-path "/path/to/model.safetensors" --goal 
 # Logs: Discovery found http://192.168.1.10:8000 via UDP  vs  No Fleet server discovered via UDP
 ```
 
-If discovery finds a server but `401 API key mismatch` is logged, set `SYSAWARE_API_KEY` on the client to match the server.
+The hub signs its discovery beacon with `SYSAWARE_API_KEY`. A client that has a key ignores beacons that do not match it, so the key is only sent to a hub that already knows it. Use a long random key, and upgrade the hub and clients together or pass `--server`.
+
+If `401 API key mismatch` is logged, set `SYSAWARE_API_KEY` on the client to match the server.
 
 The CLI sends heartbeats while a benchmark runs. To keep an idle client visible in Live and retry queued reports, leave this command running on that client:
 
