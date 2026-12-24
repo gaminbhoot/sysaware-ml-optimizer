@@ -212,7 +212,7 @@ export const ChatWorkspace = ({
 
               return (
                 <MessageBubble
-                  key={i}
+                  key={`${activeChat?.id}-${i}`}
                   msg={msg}
                   i={i}
                   isUser={isUser}
