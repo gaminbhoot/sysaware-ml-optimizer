@@ -100,8 +100,7 @@ class DiagnosticRequest(BaseModel):
 
 class RuntimeTuneRequest(BaseModel):
     model_id: str
-    source: str  # lms, ollama, olx
-    system_profile: dict
+    source: str  # lms, lmstudio or ollama
     host: str = "127.0.0.1"
     port: int | None = None
 

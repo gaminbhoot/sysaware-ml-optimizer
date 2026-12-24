@@ -2,7 +2,7 @@
 
 This spec defines the requirements for the new dual-path API endpoints in the SysAware ML Optimizer backend.
 
-The diagnostic currently checks for float32 weights. The runtime benchmark measures throughput at one and two concurrent requests using the currently loaded runtime configuration. Context and layer-split tuning remain planned.
+The diagnostic currently checks for float32 weights. The runtime benchmark measures generation speed and time to first token with one request, two requests at once, and a long prompt, using the currently loaded runtime configuration. Context and layer-split tuning remain planned.
 
 ## 1. Path A: Custom Model Diagnostic Engine
 **Endpoint:** `POST /api/diagnose/custom/stream`
@@ -24,9 +24,9 @@ The diagnostic currently checks for float32 weights. The runtime benchmark measu
 
 ### Runtime benchmark contract
 
-- Accepts `model_id`, `source` (`lmstudio`, `lms`, or `ollama`), optional `host` and `port`, and the existing `system_profile` object.
-- Streams progress and completes with `mode: "benchmark"` and a sample for each concurrency level. Samples report the total output tokens, elapsed wall-clock seconds, and aggregate tokens per second.
-- A request with `source: "local"` uses the legacy simulation and returns `mode: "simulation"`.
+- Accepts `model_id`, `source` (`lmstudio`, `lms`, or `ollama`), and optional `host` and `port`.
+- Streams progress and completes with `mode: "benchmark"` and a sample for each test. `tokens_per_second` and `time_to_first_token_seconds` are per-request averages of the values the runtime reports. `combined_tokens_per_second` is all output tokens divided by wall-clock time.
+- Sends one unmeasured warm-up request first, so model loading is not counted. Every prompt is unique, so prompt caching does not affect results.
 
 ## 3. Inference Estimator
 **Endpoint:** `POST /api/estimate/inference`

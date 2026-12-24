@@ -29,26 +29,16 @@ def test_diagnose_custom_stream_content(model_checkpoint, dtype, wrapper, expect
         assert any(e["status"] == "complete" for e in events)
         assert [finding["type"] for finding in events[-1]["findings"]] == expected_types
 
-def test_local_tuning_stream_remains_a_simulation():
-    payload = {
-        "model_id": "llama3",
-        "source": "local",
-        "system_profile": {"device": "cpu", "gpu_vram_gb": 16}
-    }
-    response = client.post("/api/tune/runtime/stream", json=payload)
-    assert response.status_code == 200
-    assert "text/event-stream" in response.headers["content-type"]
-    events = [json.loads(line[6:]) for line in response.iter_lines() if line.startswith("data: ")]
-    assert events[0]["mode"] == "simulation"
-    assert events[-1]["status"] == "complete"
-    assert events[-1]["mode"] == "simulation"
+def test_tuning_stream_requires_a_real_runtime():
+    response = client.post("/api/tune/runtime/stream", json={"model_id": "llama3", "source": "local"})
+    assert response.status_code == 400
 
 
 @pytest.mark.parametrize("runtime, path, data", [
-    ("ollama", "/api/chat", {"eval_count": 24}),
-    ("lmstudio", "/api/v1/chat", {"stats": {"total_output_tokens": 24}}),
+    ("ollama", "/api/chat", {"eval_count": 24, "eval_duration": 500_000_000, "total_duration": 750_000_000}),
+    ("lmstudio", "/api/v1/chat", {"stats": {"total_output_tokens": 24, "tokens_per_second": 48.0, "time_to_first_token_seconds": 0.25}}),
 ])
-def test_runtime_benchmark_measures_returned_tokens(monkeypatch, runtime, path, data):
+def test_runtime_benchmark_uses_reported_timings(monkeypatch, runtime, path, data):
     from unittest.mock import Mock
     from sysaware.api.helpers import benchmark_runtime_worker
     from sysaware.infrastructure.clients import benchmark
@@ -58,10 +48,23 @@ def test_runtime_benchmark_measures_returned_tokens(monkeypatch, runtime, path, 
     result = list(benchmark_runtime_worker("fixture-model", runtime, "127.0.0.1", 18801))[-1]
 
     assert result["mode"] == "benchmark"
-    assert [sample["output_tokens"] for sample in result["samples"]] == [24, 48]
-    assert post.call_count == 3
+    assert [(s["test"], s["output_tokens"]) for s in result["samples"]] == [("single", 24), ("concurrent", 48), ("long_prompt", 24)]
+    assert all(s["tokens_per_second"] == pytest.approx(48) for s in result["samples"])
+    assert all(s["time_to_first_token_seconds"] == pytest.approx(0.25) for s in result["samples"])
     assert all(call.args[0] == f"http://127.0.0.1:18801{path}" for call in post.call_args_list)
-    assert all(sample["tokens_per_second"] > 0 for sample in result["samples"])
+    # One warm-up, then 1 + 2 + 1 requests, none of which can hit the prompt cache.
+    prompts = [str(call.kwargs["json"].get("input") or call.kwargs["json"]["messages"]) for call in post.call_args_list]
+    assert len(set(prompts)) == len(prompts) == 5
+
+
+def test_runtime_benchmark_reports_missing_timings(monkeypatch):
+    from unittest.mock import Mock
+    from sysaware.api.helpers import benchmark_runtime_worker
+    from sysaware.infrastructure.clients import benchmark
+
+    monkeypatch.setattr(benchmark.requests, "post", Mock(return_value=Mock(**{"json.return_value": {"eval_count": 24}})))
+    result = list(benchmark_runtime_worker("fixture-model", "ollama", "127.0.0.1", 18801))[-1]
+    assert result["code"] == "runtime_unavailable"
 
 def test_estimate_inference_hardware_aware():
     """Verify that the estimator correctly identifies Apple Silicon and RAM spill."""

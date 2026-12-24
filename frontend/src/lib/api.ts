@@ -216,7 +216,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model_id: modelId, source: connection.runtime, host: connection.host,
-        port: connection.port, system_profile: {},
+        port: connection.port,
       }),
       signal
     });
