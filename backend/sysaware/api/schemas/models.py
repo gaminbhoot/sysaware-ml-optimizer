@@ -1,7 +1,15 @@
-from typing import Literal
+import json
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, FiniteFloat
+
+def _require_finite(value: dict) -> dict:
+    json.dumps(value, allow_nan=False)
+    return value
+
+# Python's JSON parser accepts NaN and Infinity, but responses cannot encode them.
+FiniteDict = Annotated[dict, AfterValidator(_require_finite)]
 
 class AnalyzeRequest(BaseModel):
     model_path: str
@@ -28,7 +36,7 @@ class AutotuneRequest(BaseModel):
 
 class HeartbeatRequest(BaseModel):
     machine_id: str
-    hardware_profile: dict | None = None
+    hardware_profile: FiniteDict | None = None
     status: str | None = "idle"
 
 class BlacklistEntry(BaseModel):
@@ -42,27 +50,27 @@ class JoinRequest(BaseModel):
 class TelemetryReport(BaseModel):
     machine_id: str
     model_hash: str = "unknown"
-    hardware_profile: dict
+    hardware_profile: FiniteDict
     goal: str
-    latency_range: list[float]
-    memory_mb: float
-    decode_tokens_per_sec: float | None = None
-    prefill_latency_ms: float | None = None
+    latency_range: list[FiniteFloat]
+    memory_mb: FiniteFloat
+    decode_tokens_per_sec: FiniteFloat | None = None
+    prefill_latency_ms: FiniteFloat | None = None
     report_id: UUID | None = None
     recorded_at: AwareDatetime | None = None
 
 class ModelRegisterRequest(BaseModel):
     model_hash: str
     model_name: str
-    reference_latency: float
-    reference_memory_mb: float
-    reference_throughput: float = 0.0
+    reference_latency: Annotated[FiniteFloat, Field(gt=0)]
+    reference_memory_mb: FiniteFloat
+    reference_throughput: FiniteFloat = 0.0
     metadata: dict | None = None
 
 class DriftRequest(BaseModel):
     model_hash: str
-    current_latency: float
-    current_throughput: float | None = None
+    current_latency: FiniteFloat
+    current_throughput: FiniteFloat | None = None
 
 class LMStudioSyncRequest(BaseModel):
     host: str = "127.0.0.1"
