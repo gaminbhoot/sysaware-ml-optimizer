@@ -1,174 +1,130 @@
 # SysAware ML Optimizer
 
-> A distributed, hardware-aware ecosystem designed to dynamically profile, diagnose, and accelerate LLMs based on physical hardware capabilities across CPU, GPU, Apple Silicon (MPS), and NPUs.
+**Run AI models on your own computer, see how fast they really are, and use them from your phone.**
 
-SysAware ML Optimizer has evolved from a single-machine profiling engine into a **comprehensive, dual-path diagnostic and runtime tuning suite**. By bridging the gap between raw weights and runtime backends, it provides actionable architectural insights and precise performance estimations for both custom and pre-built models.
+[![CI](https://github.com/gaminbhoot/sysaware-ml-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/gaminbhoot/sysaware-ml-optimizer/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
----
+![System Profiler on a Mac, listing its cores, memory, graphics and Neural Engine](docs/screenshots/mac-profiler.webp)
 
-## ⚡ The Dual-Path Architecture
+## What it does
 
-SysAware now orchestrates two distinct optimization journeys:
+Apps such as LM Studio and Ollama let people run AI models privately, without a cloud service. They leave three questions open: what can my computer handle, how fast is this model here, and how do I use it from my other devices?
 
-### 🛠️ Path A: Model Diagnostic (Custom Models)
-The dtype scan flags float32 parameters in raw checkpoints (`.pt`, `.safetensors`) so you can evaluate whether lower-precision weights are appropriate.
+SysAware answers them in one dashboard:
 
-### ⚙️ Path B: Runtime Benchmark
-Sync a loaded LM Studio or Ollama model in Model Hub. The Tuner measures aggregate output tokens per second for one request and two concurrent requests at the runtime's current settings.
+- **Profile:** detects the processor, memory, graphics and AI hardware of the computer.
+- **Benchmark:** measures the real speed of the loaded model.
+- **Chat:** streams replies from the model to any connected device, with voice input.
+- **Connect:** adds a phone by scanning a QR code, with no password to type.
+- **Monitor:** shows benchmark results from several computers in one place.
 
----
+## On a phone
 
-## ✨ Key Features
+The model runs on the computer. The phone connects over Wi-Fi. These screenshots are from a real Android phone.
 
-- **🧠 Inference Estimator**: Predict tokens-per-second (tok/s) before loading a model. Powered by a **RandomForest Regressor** trained on community benchmarks and lab-measured ground truth, specifically optimized for Apple Silicon and RAM-spill conditions.
-- **💬 Prompt Engine Laboratory**: A dual-purpose workspace to restructure prompts for token-efficiency in the **Prompt Lab**, and immediately test them in a **Live Chat** interface connected to your backend LLM.
-- **🛰️ Distributed Telemetry**: Unified **Fleet Dashboard** to monitor multiple inference nodes across a LAN using UDP autodiscovery and SSE (Server-Sent Events).
-- **🎨 Cinematic Model Hub**: A premium, stateful UI for model orchestration, featuring live progress tracking for long-running diagnostic and tuning sessions.
-- **🛡️ Secure Ingest**: Enforces strict security boundaries with verified safetensors support and optional unsafe-load flags for legacy checkpoints.
+| Chat by voice with a model running on a Mac | Scan the phone's own hardware |
+| :---: | :---: |
+| <img src="docs/screenshots/android-chat.webp" width="300" alt="Chat on an Android phone: the model has replied and spoken words are appearing in the message box"> | <img src="docs/screenshots/android-scan.webp" width="300" alt="Device scan on an Android phone showing Adreno 810 graphics and 8 CPU threads"> |
 
----
+## Measured results
 
-## 📁 Project Structure
+Qwen3 0.6B in LM Studio on an Apple M5 Pro with 24 GB of memory. Each value is the median of three runs.
 
-```text
-sysaware-ml-optimizer/
-├── backend/                # Backend code
-│   └── sysaware/           # Core backend package
-│       ├── core/           # Diagnostic, Tuning, and ML modules
-│       │   ├── diagnostic.py # Path A logic
-│       │   ├── tuner.py      # Path B logic
-│       │   ├── estimator.py  # tok/s prediction engine
-│       │   └── lmstudio.py   # Live bridge/proxy
-│       ├── server.py       # Central API & Telemetry hub
-│       └── cli.py          # CLI entry point
-├── frontend/               # Vite + React (TypeScript) dashboard
-├── data/                   # ML models, benchmark CSVs, and SQLite DB
-├── scripts/                # Data augmentation and training pipelines
-├── docs/                   # Architectural plans and evolution roadmap
-├── tests/                  # Comprehensive Pytest & Playwright E2E suite
-└── venv/                   # Local Python environment
+| Test | Speed per request | Wait for the first word |
+| :--- | ---: | ---: |
+| One request | 377 tokens/s | 0.02 s |
+| Two requests at once | 316 tokens/s (591 combined) | 0.03 s |
+| Long prompt, about 1,000 tokens | 338 tokens/s | 0.11 s |
+
+This is a very small model. Larger models are slower.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Phone["Phone or laptop<br/>browser"] -- "HTTPS + device token" --> Hub
+    Mac["Browser on<br/>the same computer"] --> Hub
+    CLI["Command line tool<br/>on other computers"] -- "benchmark reports" --> Hub
+    Hub["SysAware hub<br/>FastAPI"] --> Runtime["LM Studio or Ollama<br/>runs the model"]
+    Hub --> DB[("SQLite<br/>history and devices")]
 ```
 
----
+| Part | Built with |
+| :--- | :--- |
+| Dashboard | React 19, TypeScript, Vite, Tailwind CSS |
+| Hub | Python, FastAPI, SQLite, server-sent events |
+| Machine learning | PyTorch, Transformers, scikit-learn |
+| Quality | Pytest, Vitest, GitHub Actions |
 
-## 🚀 Quickstart
+## Engineering highlights
 
-Use **Python 3.11+** and **Node.js 20.19+ on the 20.x line or 22.12+**.
+- **Measurements that caching cannot inflate.** AI apps reuse work for repeated prompts, so every benchmark request starts with unique text. [Code](backend/sysaware/core/tuner.py)
+- **Simple and safe device pairing.** The QR code works once and expires after a few minutes. The hub stores only a hash of each device's token, and access can be removed at any time. [Code](backend/sysaware/api/services/devices.py)
+- **Reports survive network failures.** Results are saved locally, sent again later, and counted once even if the hub receives them twice. [Design](docs/FLEET_RELIABILITY.md)
+- **Honest hardware data.** Some browsers replace hardware details with made-up values to stop tracking. The device scan detects this in Brave and says so instead of showing them. [Code](frontend/src/lib/deviceScan.ts)
+- **HTTPS without a cloud service.** The hub can create its own certificate, so phones can use the microphone and chats are encrypted on the network. [Code](backend/sysaware/infrastructure/tls.py)
 
-### 1. Initialize the Backend
-The server handles diagnostics, proxied chat, and telemetry.
+## Quick start
+
+You need Python 3.11+, Node.js 22.12+, and [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) with a model loaded and its local server on.
 
 ```bash
-# From the root directory
+git clone https://github.com/gaminbhoot/sysaware-ml-optimizer.git
+cd sysaware-ml-optimizer
+
+# Build the dashboard
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --prefix frontend
+npm run build --prefix frontend
+
+# Start the hub
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-
-# Start the Hub (Default: http://localhost:8000)
-export PYTHONPATH=$PYTHONPATH:.
 python backend/sysaware/server.py
 ```
 
-### 2. Launch the Model Hub
-Monitor and tune your models via the cinematic dashboard.
+Open **http://localhost:8000**.
+
+**To connect a phone,** stop the hub and start it again with a key of your choice:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+SYSAWARE_BIND=0.0.0.0 SYSAWARE_HTTPS=true SYSAWARE_API_KEY="choose-a-long-random-key" python backend/sysaware/server.py
 ```
 
-### 3. Running Fleet Telemetry (LAN)
+Then select **Settings → Add a device** and scan the QR code. The phone warns once about the certificate, because your computer made it. [Setup and operations](docs/SETUP.md) covers several computers, Docker and all settings.
 
-SysAware Fleet works over your Local Area Network (LAN). The CLI discovers the server via UDP `:8001` when possible, but UDP broadcast is not reliable on all networks (VPN, AP isolation, firewall). The **reliable path is explicit `--server`**.
-
-#### Server (hub) — run once on the machine that will host the dashboard
+## Run the tests
 
 ```bash
-# Set separate client and admin keys before starting the LAN hub
-SYSAWARE_BIND=0.0.0.0 SYSAWARE_DISABLE_AUTH=false python backend/sysaware/server.py
-# Logs: DB ready: path=.../data/telemetry.db  and  Discovery beacon: 192.168.1.10 -> 192.168.1.255:8001
+pip install pytest
+python -m pytest -q
+npm test --prefix frontend
 ```
 
-* Fleet uses `data/telemetry.db` by default. If that file is missing or empty, an existing non-empty `backend/data/telemetry.db` stays in use. Set `SYSAWARE_DB_PATH` to select a specific database.
-* Diagnostics: `GET http://<SERVER-LAN-IP>:8000/api/health/db` → `{db_path, tables, fleet_count}`.
-* Liveness: nodes stay active for `SYSAWARE_FLEET_LIVENESS_MIN` minutes (default `5`, heartbeat every `30s`).
+GitHub Actions runs both suites on every push and pull request.
 
-#### Client — run on each LAN machine
+## Project layout
 
-```bash
-# Use the hub's LAN address and the path to your local checkpoint
-python backend/sysaware/cli.py --server "http://192.168.1.10:8000" --model-path "/path/to/model.safetensors" --goal latency
-
-# Use UDP discovery when the client and hub can receive each other's broadcasts
-python backend/sysaware/cli.py --model-path "/path/to/model.safetensors" --goal latency
-# Logs: Discovery found http://192.168.1.10:8000 via UDP  vs  No Fleet server discovered via UDP
+```text
+backend/sysaware/
+├── api/              web API, access checks, device pairing
+├── core/             benchmarks, model checks, prompt tools
+├── infrastructure/   hardware detection, database, networking
+├── server.py         starts the hub
+└── cli.py            command line tool
+frontend/src/         dashboard
+tests/                backend tests
+docs/                 setup and design notes
 ```
 
-If discovery finds a server but `401 API key mismatch` is logged, set `SYSAWARE_API_KEY` on the client to match the server.
+## Current limits
 
-The CLI sends heartbeats while a benchmark runs. To keep an idle client visible in Live and retry queued reports, leave this command running on that client:
+- The benchmark measures speed at the current settings. It does not change them for you.
+- The speed estimator, used to predict performance before a model is loaded, learned from about 50 benchmark rows. Treat its numbers as rough.
+- Voice input uses the browser's own speech service when there is one, which may send audio to the browser's maker. Otherwise Whisper runs on the hub.
+- Browsers hide some phone details, such as the exact model and memory above 8 GB on Android.
 
-```bash
-python backend/sysaware/cli.py --fleet-monitor --server "http://192.168.1.10:8000"
-```
+## License
 
-Completed reports are saved locally before upload. If the hub is unavailable, the monitor or the next benchmark pointed at the same hub sends them later. The local queue defaults to `backend/data/fleet-outbox.db`. Set `SYSAWARE_FLEET_OUTBOX_PATH` to use another writable location. Use a stable hub address so subsequent runs can find its queue.
-
-Nodes age out of Live when their heartbeats stop. See [Fleet reliability](docs/FLEET_RELIABILITY.md) for the design and verification cases.
-
-#### Browser — open the Fleet dashboard
-
-* **LAN:** `http://<SERVER-LAN-IP>:8000/fleet` — FastAPI serves the built frontend (`frontend/dist`) on the same origin as the API. This is the supported LAN URL.
-* **Phones and other devices:** on the Settings page, select **Add a device** and scan the QR code. The device stays connected without the API key until you remove it there.
-* **HTTPS:** start the hub with `SYSAWARE_HTTPS=true` to also serve `https://<SERVER-LAN-IP>:8443`, which **Add a device** then uses. Phones need it for the microphone. The hub makes its own certificate with `openssl` and keeps it in `data/tls`, so each browser shows a warning the first time. Port 8000 stays open over plain HTTP for Fleet clients.
-* A browser on the computer running the server needs no key in development mode, even when the server is open to the network. Any program on that computer can then use the API, including admin actions. Set `ENV=production` to always require a key, for example behind a reverse proxy.
-* Enter the API key on the Settings page when the server requires authentication. A regular key can read Fleet history. Removing nodes or clearing history requires the admin key.
-* **Local dev:** `http://localhost:5173` (Vite proxies `/api` to the hub on port 8000). The dev server only accepts connections from this machine. Run the benchmark client with the hub's LAN address if the client is on another machine.
-
-#### CORS
-
-Default dev (`SYSAWARE_DISABLE_AUTH=true`) allows `*` via `CORS_ALLOW_ORIGIN_REGEX` so LAN browsers work without config. For restricted deployments set:
-
-```bash
-SYSAWARE_CORS_ORIGINS=http://192.168.1.10:8000,http://192.168.1.10:5173,http://localhost:5173
-```
-
-#### Troubleshooting LAN
-
-* If `GET /api/fleet/active` returns `500 no such table`, check the startup log or `/api/health/db` for the database path and restart the server to initialize the schema.
-* `Discovery: Could not bind to UDP 8001` → firewall/VPN blocks broadcast — use `--server` explicitly.
-* `Fleet API Degraded` banner in UI → backend `500`, last known fleet retained (check `GET /api/health/db`).
-
-#### Firewall
-
-Allow `TCP 8000` and `UDP 8001` on the server host.
-
-
-### 4. Training the Estimator (Optional)
-To update the inference predictor with the latest benchmarks:
-
-```bash
-# Scrape latest data and train the RandomForest models
-python scripts/augment_benchmarks_v2.py
-python scripts/train_estimator_v2.py
-```
-
----
-
-## 🧪 Testing & Validation
-
-SysAware enforces high code quality through a dual-layered test suite:
-
-*   **Backend (Pytest)**: `pytest tests/test_dual_path_api.py`
-*   **Frontend (Playwright)**: `npx playwright test`
-
-## Runtime notes
-
-- Model Hub's **Browse** opens the server's configured model directories in the browser. Set `SYSAWARE_ALLOWED_MODEL_DIRS` to provide model locations.
-- Voice input sends PCM WAV from the browser. The API also accepts WebM when FFmpeg is installed on the server.
-- CLI `--export-deploy` packages a scriptable PyTorch module as `deploy/model.ts` with an authenticated inference runner. A weights-only checkpoint needs its model architecture before it can serve predictions. Set `SYSAWARE_API_KEY` to start the exported runner. The systemd template reads its key from `/etc/sysaware-model.env`.
-- Docker Compose requires API and admin keys and publishes on localhost by default. Set `SYSAWARE_PUBLISH_HOST` to a LAN address when remote clients should connect.
-
-## 📜 License
-Distributed under the MIT License.
+[MIT](LICENSE)

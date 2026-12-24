@@ -6,7 +6,7 @@ Keep one FastAPI hub and its SQLite database. Use expiring heartbeats for node p
 
 Kubernetes renews a lightweight per-node Lease independently of the richer node status. Consul's TTL checks similarly require an update before a deadline and preserve the remaining validity across an agent restart. Both give a receiver a finite window in which to trust the last report of presence. [Kubernetes node heartbeats](https://kubernetes.io/docs/reference/node/node-status/#heartbeats) · [Consul TTL checks](https://developer.hashicorp.com/consul/docs/register/health-check/vm#ttl-checks)
 
-The hub uses `fleet_nodes.last_seen` to expire Live entries after a configurable window that defaults to five minutes. Benchmarking updates have a separate activity timestamp. The continuous CLI monitor renews presence every 30 seconds, so it cannot keep an abandoned benchmark marked as running. A completed report only affects History. [Fleet setup](../README.md#3-running-fleet-telemetry-lan) · [SQLite store](../backend/sysaware/infrastructure/store.py)
+The hub uses `fleet_nodes.last_seen` to expire Live entries after a configurable window that defaults to five minutes. Benchmarking updates have a separate activity timestamp. The continuous CLI monitor renews presence every 30 seconds, so it cannot keep an abandoned benchmark marked as running. A completed report only affects History. [Fleet setup](SETUP.md#fleet-telemetry-on-your-network) · [SQLite store](../backend/sysaware/infrastructure/store.py)
 
 Run `--fleet-monitor` on machines that should stay visible between jobs. An abruptly stopped process stays visible through the heartbeat grace window.
 
