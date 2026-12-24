@@ -50,6 +50,8 @@ def built_frontend_client(tmp_path, monkeypatch):
 def test_built_frontend_serves_deep_links_and_preserves_404s(built_frontend_client):
     headers = {"Accept": "text/html"}
     assert built_frontend_client.get("/model", headers=headers).text == "<main>SysAware app</main>"
+    assert built_frontend_client.get("/model", headers=headers).headers["Cache-Control"] == "no-cache"
+    assert "Cache-Control" not in built_frontend_client.get("/favicon.svg").headers
     assert built_frontend_client.get("/favicon.svg").text == "<svg/>"
     assert built_frontend_client.get("/assets/missing.js", headers=headers).status_code == 404
     assert built_frontend_client.get("/api/missing", headers=headers).status_code == 404

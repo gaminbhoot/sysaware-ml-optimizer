@@ -122,6 +122,13 @@ app.include_router(voice.router)
 
 # --- Serve React Frontend ---
 class FrontendFiles(StaticFiles):
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        # The page names the current script files, so browsers must check for a newer one.
+        if str(args[0]).endswith(".html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     async def get_response(self, path: str, scope: Scope) -> Response:
         try:
             return await super().get_response(path, scope)
