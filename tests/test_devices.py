@@ -14,6 +14,7 @@ NO_KEY = {"X-API-Key": ""}
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(config, "SYSAWARE_BIND", "0.0.0.0")
+    monkeypatch.setattr(config, "SYSAWARE_HTTPS", False)
     monkeypatch.setattr(config, "SYSAWARE_API_KEY", "test_key")
     monkeypatch.setattr(config, "SYSAWARE_ADMIN_KEY", "admin_test_key")
     monkeypatch.setattr(devices, "_pending", None)
