@@ -523,8 +523,8 @@ def main(argv: list[str] | None = None) -> int:
 		if sim_report["simulated_ttft_ms"]:
 			table.add_row("Simulated TTFT", f"{sim_report['simulated_ttft_ms']:.2f} ms")
 
-		table.add_row("Compute Gain", f"{sim_report['ratios']['compute_gain']:.2fx}")
-		table.add_row("Bandwidth Gain", f"{sim_report['ratios']['bandwidth_gain']:.2fx}")
+		table.add_row("Compute Gain", f"{sim_report['ratios']['compute_gain']:.2f}x")
+		table.add_row("Bandwidth Gain", f"{sim_report['ratios']['bandwidth_gain']:.2f}x")
 
 		console.print(table)
 
