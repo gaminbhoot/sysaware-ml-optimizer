@@ -11,13 +11,14 @@ interface ThinkingBlockProps {
 }
 
 export const ThinkingBlock = ({ thinking, duration, isThinking }: ThinkingBlockProps) => {
-  const [isOpen, setIsOpen] = useState(true);
-  if (!thinking && !isThinking) return null;
+  const [isOpen, setIsOpen] = useState(false);
+  if (!thinking.trim() && !isThinking) return null;
 
   return (
     <div className="mb-4 rounded-2xl border border-white/5 bg-white/[0.01] overflow-hidden transition-all duration-300">
       <button
         onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={isOpen}
         className="w-full flex items-center justify-between px-5 py-3 hover:bg-white/[0.02] transition-colors"
       >
         <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-emerald/60">
