@@ -31,7 +31,23 @@ export class ApiError extends Error {
   }
 }
 
-let lastPromptedKey: string | undefined;
+export const API_KEY_STORAGE = 'sysaware_api_key';
+const DEVICE_TOKEN_STORAGE = 'sysaware_device_token';
+export const UNAUTHORIZED_EVENT = 'sysaware:unauthorized';
+
+export interface Device {
+  id: number;
+  name: string;
+  created_at: string;
+}
+
+/** A key typed on this device wins over the token it got from a QR code. */
+export function getCredential(): { key: string; source: 'key' | 'device' } | null {
+  const key = sessionStorage.getItem(API_KEY_STORAGE);
+  if (key) return { key, source: 'key' };
+  const token = localStorage.getItem(DEVICE_TOKEN_STORAGE);
+  return token ? { key: token, source: 'device' } : null;
+}
 
 export async function fetchApi(path: string, init?: RequestInit): Promise<Response> {
   const url = new URL(path, window.location.origin);
@@ -39,26 +55,12 @@ export async function fetchApi(path: string, init?: RequestInit): Promise<Respon
     throw new TypeError('Expected a SysAware API route on this origin.');
   }
 
-  const send = (key: string) => {
-    const headers = new Headers(init?.headers);
-    if (key) headers.set('X-API-Key', key);
-    return fetch(path, { ...init, headers, redirect: 'error' });
-  };
-
-  const key = sessionStorage.getItem('sysaware_api_key') || '';
-  const response = await send(key);
-  if (response.status !== 401 || init?.signal?.aborted) return response;
-
-  const currentKey = sessionStorage.getItem('sysaware_api_key') || '';
-  if (currentKey && currentKey !== key) return send(currentKey);
-  if (lastPromptedKey === key) return response;
-
-  lastPromptedKey = key;
-  const newKey = window.prompt('Enter your SysAware API key to continue.')?.trim();
-  if (!newKey) return response;
-  sessionStorage.setItem('sysaware_api_key', newKey);
-  lastPromptedKey = newKey;
-  return send(newKey);
+  const headers = new Headers(init?.headers);
+  const credential = getCredential();
+  if (credential) headers.set('X-API-Key', credential.key);
+  const response = await fetch(path, { ...init, headers, redirect: 'error' });
+  if (response.status === 401 && !init?.signal?.aborted) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  return response;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -103,6 +105,29 @@ export const api = {
   async getSystemProfile(): Promise<SystemProfile> {
     const data = await request<{ status: string; profile: SystemProfile }>('/api/system');
     return data.profile;
+  },
+
+  // Connected devices
+  async listDevices(): Promise<Device[]> {
+    return (await request<{ devices: Device[] }>('/api/devices')).devices;
+  },
+
+  async createDeviceCode(): Promise<{ url: string; expires_in: number }> {
+    return request('/api/devices/code', { method: 'POST' });
+  },
+
+  async claimDevice(code: string, name: string): Promise<void> {
+    const { token } = await request<{ token: string }>('/api/devices/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, name }),
+    });
+    localStorage.setItem(DEVICE_TOKEN_STORAGE, token);
+    sessionStorage.removeItem(API_KEY_STORAGE);
+  },
+
+  async removeDevice(id: number): Promise<void> {
+    await request(`/api/devices/${id}`, { method: 'DELETE' });
   },
 
   // Model Manager

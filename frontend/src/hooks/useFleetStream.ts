@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { api } from '../lib/api';
+import { api, ApiError, getCredential } from '../lib/api';
 import type { TelemetryData } from '../components/FleetChart';
 import type { SystemProfile } from '../types';
 
@@ -46,12 +46,14 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
         const error = nodesResult.status === 'rejected' ? String(nodesResult.reason)
           : historyResult.status === 'rejected' ? String(historyResult.reason) : null;
         setFetchError(error);
+        const needsKey = nodesResult.status === 'rejected' && nodesResult.reason instanceof ApiError && nodesResult.reason.status === 401;
         if (error && error !== lastError.current) {
           const bothFailed = historyResult.status === 'rejected' && nodesResult.status === 'rejected';
           addNotification({
             type: 'error',
             title: bothFailed ? 'Sync Failed' : 'Fleet API Degraded',
-            message: bothFailed ? 'Could not connect to the telemetry server. Retrying...'
+            message: needsKey ? 'This browser needs the access key. Enter it in Settings.'
+              : bothFailed ? 'Could not connect to the telemetry server. Retrying...'
               : 'Fleet API temporarily unavailable. Showing last known fleet state.',
           });
         }
@@ -92,7 +94,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     const connectStream = async () => {
       let token = '';
       try {
-        if (sessionStorage.getItem('sysaware_api_key')) token = await api.getStreamToken();
+        if (getCredential()) token = await api.getStreamToken();
       } catch (error) {
         console.error('Failed to obtain a Fleet stream token:', error);
       }

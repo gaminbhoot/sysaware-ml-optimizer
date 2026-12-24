@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode, Dispatch, SetStateAction } from "react";
 import type { SystemProfile, ModelAnalysis, Strategy, DiagnosticFinding, RuntimeBenchmarkSample, RuntimeTuningProgress, Runtime } from "../types";
 
@@ -19,6 +19,8 @@ interface StoreState {
   setLmStudioPort: Dispatch<SetStateAction<number>>;
   selectedClient: Runtime;
   setSelectedClient: Dispatch<SetStateAction<Runtime>>;
+  displayName: string;
+  setDisplayName: Dispatch<SetStateAction<string>>;
   // Live Tuning State
   isTuning: boolean;
   setIsTuning: Dispatch<SetStateAction<boolean>>;
@@ -44,6 +46,16 @@ interface StoreState {
   setAvailableModels: Dispatch<SetStateAction<ModelAnalysis[]>>;
 }
 
+const SETTINGS_KEY = 'sysaware_settings';
+
+function loadSettings(): { host?: string; port?: number; runtime?: Runtime; displayName?: string } {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
 const StoreContext = createContext<StoreState | undefined>(undefined);
 
 export const StoreProvider = ({ children }: { children: ReactNode }) => {
@@ -52,9 +64,21 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
   const [strategy, setStrategy] = useState<Strategy | null>(null);
   const [modelPath, setModelPath] = useState("");
   const [goal, setGoal] = useState("latency");
-  const [lmStudioHost, setLmStudioHost] = useState("127.0.0.1");
-  const [lmStudioPort, setLmStudioPort] = useState(1234);
-  const [selectedClient, setSelectedClient] = useState<Runtime>('lmstudio');
+  const [saved] = useState(loadSettings);
+  const [lmStudioHost, setLmStudioHost] = useState(saved.host || "127.0.0.1");
+  const [lmStudioPort, setLmStudioPort] = useState(saved.port || 1234);
+  const [selectedClient, setSelectedClient] = useState<Runtime>(saved.runtime || 'lmstudio');
+  const [displayName, setDisplayName] = useState(saved.displayName || "");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        host: lmStudioHost, port: lmStudioPort, runtime: selectedClient, displayName,
+      }));
+    } catch {
+      // Storage can be blocked or full. The choices then last until the page closes.
+    }
+  }, [lmStudioHost, lmStudioPort, selectedClient, displayName]);
   
   // Live Tuning
   const [isTuning, setIsTuning] = useState(false);
@@ -83,6 +107,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       lmStudioHost, setLmStudioHost,
       lmStudioPort, setLmStudioPort,
       selectedClient, setSelectedClient,
+      displayName, setDisplayName,
       isTuning, setIsTuning,
       tuningProgress, setTuningProgress,
       tuningCandidates, setTuningCandidates,

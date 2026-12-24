@@ -4,6 +4,7 @@ import { cn } from '../lib/utils';
 import { TypingIndicator } from './TypingIndicator';
 import { MessageBubble } from './chat/MessageBubble';
 import { ChatInputArea } from './chat/ChatInputArea';
+import { useStore } from '../context/StoreContext';
 import type { Message, Conversation } from '../types';
 
 interface ChatWorkspaceProps {
@@ -75,6 +76,7 @@ export const ChatWorkspace = ({
   stopGeneration,
   updateActiveChatMessages
 }: ChatWorkspaceProps) => {
+  const { displayName } = useStore();
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   // Scroll to bottom when history or typing changes
@@ -197,7 +199,7 @@ export const ChatWorkspace = ({
         {isInitialState ? (
           <div className="flex flex-col items-center justify-center h-full w-full max-w-2xl mx-auto text-center px-6 -mt-16">
             <h1 className="text-[32px] md:text-[40px] font-light tracking-tight text-white leading-[1.15] font-sans">
-              Hi Jay,
+              {displayName ? `Hi ${displayName},` : 'Hi,'}
             </h1>
             <h2 className="text-[32px] md:text-[40px] font-light tracking-tight text-white/90 leading-[1.15] mb-16">
               What's on your mind?

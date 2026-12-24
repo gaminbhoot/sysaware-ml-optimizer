@@ -11,6 +11,8 @@ const Profiler = lazy(() => import('./pages/Profiler').then(m => ({ default: m.P
 const ModelAnalysis = lazy(() => import('./pages/Model').then(m => ({ default: m.ModelAnalysis })));
 const Prompts = lazy(() => import('./pages/Prompt').then(m => ({ default: m.Prompts })));
 const FleetView = lazy(() => import('./pages/FleetView').then(m => ({ default: m.FleetView })));
+const Pair = lazy(() => import('./pages/Pair').then(m => ({ default: m.Pair })));
+const Settings = lazy(() => import('./pages/Settings').then(m => ({ default: m.Settings })));
 
 // Loading component
 const PageLoader = () => (
@@ -26,6 +28,7 @@ export default function App() {
         <BrowserRouter>
           <Suspense fallback={<PageLoader />}>
             <Routes>
+              <Route path="/pair" element={<Pair />} />
               <Route element={<Layout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/profiler" element={<Profiler />} />
@@ -34,6 +37,7 @@ export default function App() {
                 <Route path="/results" element={<Navigate to="/model" replace />} />
                 <Route path="/prompt" element={<Prompts />} />
                 <Route path="/fleet" element={<FleetView />} />
+                <Route path="/settings" element={<Settings />} />
               </Route>
             </Routes>
           </Suspense>

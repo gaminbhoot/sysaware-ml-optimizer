@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 
 class AnalyzeRequest(BaseModel):
     model_path: str
@@ -108,6 +108,10 @@ class RuntimeTuneRequest(BaseModel):
 class InferenceEstimateRequest(BaseModel):
     hardware_specs: dict
     model_metadata: dict
+
+class DeviceClaimRequest(BaseModel):
+    code: str = Field(max_length=100)
+    name: str = Field(default="", max_length=40)
 
 class ChatMessage(BaseModel):
     role: str

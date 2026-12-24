@@ -1,10 +1,13 @@
 import time
 import json
+import secrets
 import collections
 import asyncio
+import anyio
 from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from . import config
+from .services.devices import is_device_token
 
 # --- Rate Limiting & Concurrency Infrastructure ---
 class SimpleRateLimiter:
@@ -117,8 +120,23 @@ ADMIN_ROUTES = [
     "/api/fleet/join/approve",
     "/api/fleet/join/reject",
     "/api/fleet/node",  # delete node
-    "/api/telemetry/blacklist"
 ]
+
+def _key_matches(provided: str | None, expected: str | None) -> bool:
+    return bool(provided and expected) and secrets.compare_digest(provided.encode(), expected.encode())
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+PROXY_HEADERS = {"forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"}
+
+def _is_from_this_computer(request: Request) -> bool:
+    """True for a direct request from this computer, not one passed on by a proxy or sent by another website."""
+    return (
+        request.client is not None and request.client.host in LOOPBACK_HOSTS
+        # A rebound DNS name reaches loopback too, so the request must also be addressed to it.
+        and request.url.hostname in LOOPBACK_HOSTS
+        and not any(name in request.headers for name in PROXY_HEADERS)
+        and request.headers.get("sec-fetch-site") != "cross-site"
+    )
 
 async def security_middleware(request: Request, call_next):
     path = request.url.path
@@ -154,7 +172,7 @@ async def security_middleware(request: Request, call_next):
             
         # Check stream token first if it is /api/telemetry/stream
         is_authenticated = False
-        if path == "/api/health":
+        if path in {"/api/health", "/api/devices/claim"}:
             is_authenticated = True
         elif path == "/api/telemetry/stream":
             stream_key = provided_key or query_key
@@ -169,34 +187,38 @@ async def security_middleware(request: Request, call_next):
 
         # Determine if we skip API auth in dev loopback mode
         sysaware_bind = getattr(config, "SYSAWARE_BIND", "127.0.0.1")
-        is_loopback = sysaware_bind.strip().lower() in ["127.0.0.1", "localhost", "::1"]
+        is_loopback = sysaware_bind.strip().lower() in LOOPBACK_HOSTS
         is_dev = getattr(config, "IS_DEV", True)
         disable_auth = getattr(config, "SYSAWARE_DISABLE_AUTH", False)
-        dev_no_auth = disable_auth or (is_dev and is_loopback)
+        is_local_host = request.url.hostname in LOOPBACK_HOSTS
+        dev_no_auth = disable_auth or (is_dev and (
+            (is_loopback and is_local_host) or _is_from_this_computer(request)
+        ))
 
         if not is_authenticated and not dev_no_auth:
             sysaware_api_key = getattr(config, "SYSAWARE_API_KEY", None)
             sysaware_admin_key = getattr(config, "SYSAWARE_ADMIN_KEY", None)
             if sysaware_api_key:
-                is_valid = False
-                if provided_key:
-                    if provided_key == sysaware_api_key:
-                        is_valid = True
-                    elif sysaware_admin_key and provided_key == sysaware_admin_key:
-                        is_valid = True
-
-                if not is_valid:
-                    return JSONResponse(
-                        status_code=401,
-                        content={"detail": "Unauthorized: Invalid or missing API key."}
-                    )
+                is_admin = _key_matches(provided_key, sysaware_admin_key)
+                if not is_admin and not _key_matches(provided_key, sysaware_api_key):
+                    if not await anyio.to_thread.run_sync(is_device_token, provided_key):
+                        return JSONResponse(
+                            status_code=401,
+                            content={"detail": "Unauthorized: Invalid or missing API key."}
+                        )
+                    # A connected device must not be able to connect or remove others.
+                    if path.startswith("/api/devices"):
+                        return JSONResponse(
+                            status_code=403,
+                            content={"detail": "Manage devices from a browser that uses the access key."}
+                        )
                 
                 # If it is an admin route, check admin key
                 is_admin_route = any(path.startswith(r) for r in ADMIN_ROUTES) or (
                     path == "/api/telemetry/history" and request.method == "DELETE"
                 )
                 if is_admin_route:
-                    if not provided_key or not sysaware_admin_key or provided_key != sysaware_admin_key:
+                    if not is_admin:
                         return JSONResponse(
                             status_code=403,
                             content={"detail": "Forbidden: Admin privileges required."}

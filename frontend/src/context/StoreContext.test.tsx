@@ -27,6 +27,20 @@ describe('StoreContext', () => {
     expect(result.current.goal).toBe('memory');
   });
 
+  it('should keep connection settings between visits', () => {
+    const first = renderHook(() => useStore(), { wrapper });
+    act(() => {
+      first.result.current.setSelectedClient('ollama');
+      first.result.current.setLmStudioPort(11434);
+    });
+    first.unmount();
+
+    const { result } = renderHook(() => useStore(), { wrapper });
+    expect(result.current.selectedClient).toBe('ollama');
+    expect(result.current.lmStudioPort).toBe(11434);
+    localStorage.clear();
+  });
+
   it('should update model path', () => {
     const { result } = renderHook(() => useStore(), { wrapper });
 

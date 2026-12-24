@@ -119,6 +119,15 @@ def init_db():
             )
         """)
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token_hash TEXT UNIQUE,
+                name TEXT,
+                created_at DATETIME
+            )
+        """)
+
         # Senior ML Engineer: Model Registry for Versioning and Reference Baselining
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS model_registry (
@@ -132,6 +141,25 @@ def init_db():
             )
         """)
         conn.commit()
+
+def add_device(token_hash: str, name: str):
+    with get_db() as conn, conn:
+        conn.execute(
+            "INSERT INTO devices (token_hash, name, created_at) VALUES (?, ?, ?)",
+            (token_hash, name, datetime.now(timezone.utc).isoformat()),
+        )
+
+def is_device(token_hash: str) -> bool:
+    with get_db() as conn:
+        return conn.execute("SELECT 1 FROM devices WHERE token_hash = ?", (token_hash,)).fetchone() is not None
+
+def list_devices() -> list[dict]:
+    with get_db() as conn:
+        return [dict(row) for row in conn.execute("SELECT id, name, created_at FROM devices ORDER BY id")]
+
+def remove_device(device_id: int) -> bool:
+    with get_db() as conn, conn:
+        return conn.execute("DELETE FROM devices WHERE id = ?", (device_id,)).rowcount > 0
 
 def register_reference_model(model_hash: str, name: str, latency: float, memory: float, throughput: float = 0.0, metadata: dict = None):
     """Registers a model as a reference/baseline for drift detection."""
