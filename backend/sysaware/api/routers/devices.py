@@ -21,7 +21,10 @@ def create_code(request: Request):
         address = discovery._pick_lan_ipv4()
         if not address:
             raise HTTPException(status_code=409, detail="This computer is not connected to a network.")
-        base = f"http://{address}:{request.scope['server'][1]}"
+        if config.SYSAWARE_HTTPS:
+            base = f"https://{address}:{config.HTTPS_PORT}"
+        else:
+            base = f"http://{address}:{request.scope['server'][1]}"
     # Browsers never send the part after "#", so the code stays out of server logs.
     return {"status": "success", "url": f"{base}/pair#{devices_svc.create_code()}", "expires_in": devices_svc.CODE_SECONDS}
 

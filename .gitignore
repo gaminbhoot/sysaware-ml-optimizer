@@ -83,3 +83,6 @@ frontend/test-results/
 
 # Documentation and restructuring planning
 docs/
+
+# HTTPS certificate and private key
+data/tls/
