@@ -12,7 +12,7 @@ def _generate_cache_key(model_hash: str, goal: str, system_profile: dict) -> str
     hw_summary = {
         "cpu": system_profile.get("cpu_cores"),
         "ram": system_profile.get("ram_gb"),
-        "dgpu": system_profile.get("dgpu_name"),
+        "dgpu": system_profile.get("gpu_name"),
         "os": system_profile.get("os")
     }
     key_data = f"{model_hash}:{goal}:{json.dumps(hw_summary, sort_keys=True)}"

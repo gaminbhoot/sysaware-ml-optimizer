@@ -26,9 +26,9 @@ def _bytes_to_gb(value: float) -> float:
 def _probe_apple_neural_engine() -> tuple[bool, str]:
 	try:
 		import subprocess
-		# Targeted check for AppleANE
-		res = subprocess.run(["ioreg", "-n", "AppleANE"], capture_output=True, text=True)
-		if res.returncode == 0 and "AppleANE" in res.stdout:
+		# The Neural Engine driver registers under this class; without the hardware the output is empty.
+		res = subprocess.run(["ioreg", "-r", "-c", "H11ANEIn", "-d", "1"], capture_output=True, text=True)
+		if res.returncode == 0 and "H11ANEIn" in res.stdout:
 			return True, "Apple Neural Engine"
 	except Exception:
 		pass
@@ -127,8 +127,10 @@ def get_system_profile() -> SystemProfile:
 			profile["gpu_name"] = "Apple Silicon MPS"
 			# Apple Silicon uses unified memory; safely report the available system RAM as VRAM
 			profile["gpu_vram_gb"] = profile.get("ram_available_gb", profile["ram_gb"])
-			profile["dgpu_name"] = profile["gpu_name"]
-			profile["dgpu_vram_gb"] = profile["gpu_vram_gb"]
+			# Apple Silicon graphics are part of the chip; on Intel Macs, PyTorch supports MPS on AMD cards.
+			kind = "igpu" if platform.machine() == "arm64" else "dgpu"
+			profile[f"{kind}_name"] = profile["gpu_name"]
+			profile[f"{kind}_vram_gb"] = profile["gpu_vram_gb"]
 			
 			# Apple Silicon heuristics (M1/M2/M3 averages)
 			profile["tflops_fp16"] = 10.0

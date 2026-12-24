@@ -163,7 +163,7 @@ class SysAwareTUI:
         table.add_row("CPU", f"[white]{profile.get('cpu_cores', '—')} Cores[/]")
         table.add_row("RAM", f"[white]{profile.get('ram_gb', 0):.1f} GB[/]")
         
-        gpu_name = profile.get('dgpu_name') or profile.get('igpu_name') or "None"
+        gpu_name = profile.get('gpu_name') or "None"
         table.add_row("GPU", f"[cyan]{gpu_name}[/]")
         
         self.layout["side"].update(Panel(table, title="[bold cyan]Hardware Profile[/]", border_style="cyan"))
