@@ -254,20 +254,24 @@ def test_discovery_skips_unrelated_datagrams(monkeypatch):
     from unittest.mock import MagicMock, Mock
     from sysaware.infrastructure import discovery
 
+    monkeypatch.setenv("SYSAWARE_API_KEY", "test_key")
     sock = MagicMock()
     sock.__enter__.return_value = sock
     sock.recvfrom.side_effect = [
         (b"[]", ("127.0.0.1", 8001)),
-        (b'{"service":"sysaware","api_port":18800}', ("127.0.0.1", 8001)),
+        # An unsigned beacon, and a real hub's beacon replayed from another address.
+        (b'{"service":"sysaware","api_port":18800}', ("10.0.0.66", 8001)),
+        (discovery._beacon_payload(18800, "127.0.0.1"), ("10.0.0.66", 8001)),
+        (discovery._beacon_payload(18800, "127.0.0.1"), ("127.0.0.1", 8001)),
     ]
     monkeypatch.setattr(discovery.socket, "socket", lambda *args: sock)
     reply = Mock(status_code=200)
     reply.json.return_value = {"status": "healthy"}
     get = Mock(return_value=reply)
     monkeypatch.setattr(discovery.requests, "get", get)
-    monkeypatch.setenv("SYSAWARE_API_KEY", "test_key")
 
     assert discovery.discover_server() == "http://127.0.0.1:18800"
+    get.assert_called_once()
     assert get.call_args.args == ("http://127.0.0.1:18800/api/health",)
     assert "headers" not in get.call_args.kwargs
 
@@ -367,3 +371,18 @@ def test_fleet_db_upgrade_preserves_existing_rows(tmp_path, monkeypatch):
     assert store.get_recent_telemetry()[0]["report_id"] is None
     with store.get_db() as conn:
         assert conn.execute("SELECT activity_seen = last_seen FROM fleet_nodes").fetchone()[0] == 1
+
+
+def test_discovery_without_a_key_accepts_unsigned_beacons(monkeypatch):
+    from unittest.mock import MagicMock, Mock
+    from sysaware.infrastructure import discovery
+
+    monkeypatch.delenv("SYSAWARE_API_KEY")
+    sock = MagicMock()
+    sock.__enter__.return_value = sock
+    sock.recvfrom.return_value = (discovery._beacon_payload(18800, "127.0.0.1"), ("127.0.0.1", 8001))
+    monkeypatch.setattr(discovery.socket, "socket", lambda *args: sock)
+    reply = Mock(status_code=200)
+    reply.json.return_value = {"status": "healthy"}
+    monkeypatch.setattr(discovery.requests, "get", Mock(return_value=reply))
+    assert discovery.discover_server() == "http://127.0.0.1:18800"
