@@ -1,3 +1,5 @@
+import hmac
+import os
 import socket
 import json
 import threading
@@ -121,6 +123,16 @@ def _mask_to_prefix(mask: str) -> int:
     except:
         return 0
 
+def _beacon_signature(api_key: str, ip: str, api_port: int) -> str:
+    return hmac.new(api_key.encode(), f"sysaware:{ip}:{api_port}".encode(), "sha256").hexdigest()
+
+def _beacon_payload(api_port: int, ip: str | None) -> bytes:
+    message: dict = {"service": "sysaware", "api_port": api_port}
+    api_key = os.getenv("SYSAWARE_API_KEY")
+    if api_key and ip:
+        message["signature"] = _beacon_signature(api_key, ip, api_port)
+    return json.dumps(message).encode()
+
 def start_beacon(api_port: int):
     """Starts a UDP broadcast beacon on the server side."""
     _log_discovery_diagnostics()
@@ -128,6 +140,7 @@ def start_beacon(api_port: int):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         bind_ip = _pick_lan_ipv4()
+        signed_ip = None
         if bind_ip:
             try:
                 sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF,
@@ -136,16 +149,14 @@ def start_beacon(api_port: int):
                 logger.debug(f"Could not set IP_MULTICAST_IF={bind_ip}: {e}")
             try:
                 sock.bind((bind_ip, 0))
+                signed_ip = bind_ip
                 logger.info(f"Discovery beacon pinned to interface {bind_ip}")
             except Exception as e:
                 logger.warning(f"Could not bind UDP socket to {bind_ip}: {e} (Operation not permitted in sandbox is expected in CI)")
         else:
             logger.warning("No LAN IPv4 address found; beacon will use the kernel default route.")
 
-        beacon_data = json.dumps({
-            "service": "sysaware",
-            "api_port": api_port
-        }).encode()
+        beacon_data = _beacon_payload(api_port, signed_ip)
 
         while True:
             # 1. Send generic broadcast
@@ -177,6 +188,7 @@ def start_beacon(api_port: int):
 
 def discover_server(timeout: float = 8.0) -> str | None:
     """Listens for UDP beacon; returns server URL only if verified via HTTP. No localhost fallback — caller must handle standalone mode explicitly."""
+    api_key = os.getenv("SYSAWARE_API_KEY")
     logger.info(f"Discovery: Searching for SysAware server on LAN (UDP :{DISCOVERY_PORT}, timeout {timeout}s)...")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -204,6 +216,13 @@ def discover_server(timeout: float = 8.0) -> str | None:
                 continue
             api_port = message.get("api_port", 8000)
             if type(api_port) is not int or not 1 <= api_port <= 65535:
+                continue
+            # The caller sends its API key to this host, so the host must prove it already knows it.
+            if api_key and not hmac.compare_digest(
+                str(message.get("signature", "")).encode(),
+                _beacon_signature(api_key, addr[0], api_port).encode(),
+            ):
+                logger.warning(f"Discovery: Ignoring hub at {addr[0]}: its beacon does not match SYSAWARE_API_KEY. Use --server if you trust it.")
                 continue
             remaining = deadline - time.monotonic()
             if remaining <= 0:
