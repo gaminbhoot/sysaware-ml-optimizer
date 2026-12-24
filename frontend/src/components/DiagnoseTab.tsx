@@ -1,6 +1,6 @@
-import { motion } from 'framer-motion';
 import { Stethoscope, Search, Zap, RefreshCcw, Info } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { SkeletonList } from './ui/Skeleton';
 import type { DiagnosticFinding, ModelAnalysis } from '../types';
 
 const DiagnosticFindingCard = ({ finding }: { finding: DiagnosticFinding }) => {
@@ -12,9 +12,7 @@ const DiagnosticFindingCard = ({ finding }: { finding: DiagnosticFinding }) => {
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
+    <div
       className={cn("p-4 rounded-xl border flex gap-4 items-start mb-3", severityStyles[finding.severity] || severityStyles.info)}
     >
       <div className="mt-1"><Info size={16} /></div>
@@ -27,7 +25,7 @@ const DiagnosticFindingCard = ({ finding }: { finding: DiagnosticFinding }) => {
           </div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -62,7 +60,7 @@ export const DiagnoseTab = ({
             <button
               onClick={runDiagnostics}
               disabled={isDiagnosing}
-              className="flex items-center gap-3 px-8 py-4 bg-white text-black rounded-xl font-mono text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all disabled:opacity-50"
+              className="flex items-center gap-3 px-8 py-4 bg-white text-black rounded-xl font-mono text-[10px] uppercase tracking-widest disabled:opacity-50"
             >
               {isDiagnosing ? <RefreshCcw size={16} className="animate-spin" /> : <Zap size={16} />}
               {isDiagnosing ? "Analyzing..." : "Initiate Scan"}
@@ -72,16 +70,7 @@ export const DiagnoseTab = ({
           {/* Results / Progress */}
           <div className="min-h-[300px] bg-white/[0.02] border border-white/5 rounded-2xl p-5 sm:p-8">
             {isDiagnosing ? (
-              <div className="flex flex-col items-center justify-center h-full py-12">
-                <motion.div
-                  animate={{ scale: [1, 1.1, 1], opacity: [0.3, 0.6, 0.3] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                  className="w-24 h-24 rounded-full border-4 border-emerald/20 border-t-emerald flex items-center justify-center mb-8"
-                >
-                  <Stethoscope size={32} className="text-emerald" />
-                </motion.div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-emerald/60">Scanning Layers...</div>
-              </div>
+              <SkeletonList label="Scanning model weights" className="space-y-3" itemClassName="h-20 rounded-xl" />
             ) : diagnosticFindings ? (
               <div className="flex flex-col">
                 <div className="flex items-center gap-2 mb-8 text-[10px] font-mono uppercase tracking-[0.2em] text-white/40">

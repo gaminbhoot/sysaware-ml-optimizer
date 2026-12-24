@@ -1,7 +1,8 @@
 import { useRef, useEffect, memo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, RefreshCcw, ChevronDown, Mic, MicOff, ArrowUp, StopCircle } from 'lucide-react';
+import { WandSparkles, RefreshCcw, ChevronDown, Mic, MicOff, ArrowUp, StopCircle } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { SkeletonList } from '../ui/Skeleton';
 import { fetchApi } from '../../lib/api';
 
 interface ChatInputAreaProps {
@@ -314,7 +315,7 @@ export const ChatInputArea = memo(({
             {isInlineOptimizing ? (
               <RefreshCcw size={14} className="animate-spin" />
             ) : (
-              <Plus size={16} strokeWidth={2.2} />
+              <WandSparkles size={16} />
             )}
           </button>
 
@@ -367,10 +368,7 @@ export const ChatInputArea = memo(({
                     <div className="text-[10px] font-medium uppercase tracking-widest text-white/30 px-3 py-1.5 mb-1.5">Available Models</div>
                     <div className="max-h-48 overflow-y-auto space-y-1 scrollbar-hide">
                       {isModelsLoading ? (
-                        <div className="text-xs text-white/40 px-3 py-2 flex items-center gap-2">
-                          <RefreshCcw className="w-3 h-3 animate-spin" />
-                          Loading models...
-                        </div>
+                        <SkeletonList label="Loading models" className="space-y-1" itemClassName="h-11 rounded-xl" />
                       ) : availableModels.length === 0 ? (
                         <div className="text-xs text-white/30 px-3 py-2">No models loaded. Start LM Studio first.</div>
                       ) : (

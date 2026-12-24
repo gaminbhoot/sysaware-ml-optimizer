@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Server, Zap, History } from 'lucide-react';
 import { Card } from '../ui/Card';
+import { Skeleton, SkeletonList } from '../ui/Skeleton';
 import { cn } from '../../lib/utils';
 import type { NodeData } from '../../hooks/useFleetStream';
 import type { TelemetryData } from '../FleetChart';
@@ -9,12 +10,14 @@ interface FleetStatsPanelProps {
   activeNodes: NodeData[];
   scopedHistory: TelemetryData[];
   isConnected: boolean;
+  isLoading: boolean;
 }
 
 export const FleetStatsPanel = memo(({
   activeNodes,
   scopedHistory,
-  isConnected
+  isConnected,
+  isLoading
 }: FleetStatsPanelProps) => {
   const peakPerformance = scopedHistory.length > 0
     ? Math.max(...scopedHistory.map(h => h.decode_tokens_per_sec || 0), 0)
@@ -29,6 +32,15 @@ export const FleetStatsPanel = memo(({
   const avgDecode = decodeRecords.length > 0
     ? decodeRecords.reduce((acc, h) => acc + (h.decode_tokens_per_sec || 0), 0) / decodeRecords.length
     : 0;
+
+  if (isLoading) {
+    return (
+      <>
+        <SkeletonList label="Loading fleet totals" className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mb-8" itemClassName="h-24 rounded-xl" />
+        <Skeleton className="h-64 rounded-xl mb-12" />
+      </>
+    );
+  }
 
   const renderStatus = (onlineText: string, offlineText: string) => (
     <>
@@ -104,13 +116,13 @@ interface StatsCardProps {
 }
 
 const StatsCard = memo(({ label, value, icon: Icon, color = "text-white" }: StatsCardProps) => (
-  <Card className="flex items-center justify-between gap-3 group p-5 md:p-6 border-transparent">
+  <Card className="flex items-center justify-between gap-3 p-5 md:p-6 border-transparent">
     <div>
-      <p className="text-luxury-mono mb-1 text-[9px] md:text-[11px] opacity-50 group-hover:opacity-100 transition-opacity">{label}</p>
+      <p className="text-luxury-mono mb-1 text-[9px] md:text-[11px] opacity-50">{label}</p>
       <h3 className={cn("text-xl md:text-2xl font-bold tracking-tight", color)}>{value}</h3>
     </div>
-    <div className="shrink-0 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-white/[0.03] flex items-center justify-center group-hover:bg-white/[0.06] transition-all">
-      <Icon size={18} className="text-silver/40 group-hover:text-silver/80 transition-colors" />
+    <div className="shrink-0 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-white/[0.03] flex items-center justify-center">
+      <Icon size={18} className="text-silver/40" />
     </div>
   </Card>
 ));

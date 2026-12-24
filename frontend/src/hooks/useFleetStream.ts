@@ -19,6 +19,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
   const [history, setHistory] = useState<TelemetryData[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const [fetchError, setFetchError] = useState<string | null>(null);
 
@@ -63,6 +64,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     refresh.current = readSnapshots().finally(() => {
       refresh.current = null;
       setIsRefreshing(false);
+      setIsLoading(false);
     });
     return refresh.current;
   }, [addNotification]);
@@ -156,6 +158,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     history,
     isConnected,
     isRefreshing,
+    isLoading,
     fetchError,
     fetchData,
     deleteNode,

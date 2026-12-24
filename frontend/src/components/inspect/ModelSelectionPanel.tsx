@@ -1,7 +1,7 @@
-import { motion, AnimatePresence } from 'framer-motion';
 import { FolderOpen, Link2, Search, RefreshCcw, Trash2, Database, Globe } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { ModelFilesDialog } from './ModelFilesDialog';
+import { SkeletonList } from '../ui/Skeleton';
 import { DownloadedModelCard } from './DownloadedModelCard';
 
 interface ModelSelectionPanelProps {
@@ -48,12 +48,7 @@ export const ModelSelectionPanel = ({
   fetchClientModels
 }: ModelSelectionPanelProps) => {
   return (
-    <motion.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-    >
+    <div>
       <div className="px-4 sm:px-6 md:px-8 pb-8 pt-6 flex flex-col gap-6 border-t border-white/5">
         {/* Inner Tabs & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -189,14 +184,11 @@ export const ModelSelectionPanel = ({
             </div>
 
             {/* Available Models List */}
-            <AnimatePresence>
+              {loading && availableModels.length === 0 && (
+                <SkeletonList label="Loading downloaded models" count={4} className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2" itemClassName="h-14" />
+              )}
               {availableModels.length > 0 && (
-                <motion.div 
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="mt-4 flex flex-col gap-2 overflow-hidden"
-                >
+                <div className="mt-4 flex flex-col gap-2">
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-luxury-mono text-[9px] tracking-widest uppercase text-white/20">Downloaded Models</label>
                     <span className="text-[9px] font-mono text-white/20">{availableModels.length} found</span>
@@ -213,12 +205,11 @@ export const ModelSelectionPanel = ({
                       />
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
           </div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 };

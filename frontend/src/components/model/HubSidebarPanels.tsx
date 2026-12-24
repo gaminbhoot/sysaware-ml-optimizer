@@ -55,11 +55,11 @@ export const HubSidebarPanels = ({
       
       {/* Security Protocol */}
       <div className={cn(
-        "glass-card p-6 md:p-8 border-white/5 transition-all duration-500", 
+        "glass-card p-6 md:p-8 border-white/5", 
         unsafeLoad && 'border-red-500/30 shadow-[0_0_50px_rgba(239,68,68,0.1)]'
       )}>
         <div className="flex items-center gap-3 mb-8">
-          <div className={`p-2 rounded-lg transition-colors ${unsafeLoad ? 'bg-red-500/10' : 'bg-white/5'}`}>
+          <div className={`p-2 rounded-lg ${unsafeLoad ? 'bg-red-500/10' : 'bg-white/5'}`}>
             <ShieldAlert size={18} className={unsafeLoad ? 'text-red-500' : 'text-white/40'} />
           </div>
           <h3 className="text-luxury-mono text-xs uppercase tracking-[0.2em]">Security Protocol</h3>

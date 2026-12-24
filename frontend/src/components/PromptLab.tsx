@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Sparkles, MessageSquare, Zap, RefreshCcw, Wand2, Copy, ArrowRight, Activity, X
+  Sparkles, WandSparkles, MessageSquare, Zap, RefreshCcw, Wand2, Copy, ArrowRight, Activity, X
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import type { PromptResult } from '../lib/api';
@@ -46,18 +46,17 @@ export const PromptLab = ({
 
   return (
     <div className={cn(
-      "flex-1 flex flex-col overflow-hidden relative group",
+      "flex-1 flex flex-col overflow-hidden relative",
       isSidebar 
         ? "min-h-0 h-full bg-transparent border-0"
         : "glass-card border border-white/10 rounded-3xl shadow-[0_0_100px_rgba(0,0,0,0.5)]"
     )}>
-      <div className="absolute inset-0 bg-gradient-to-b from-emerald/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
       
       {/* Lab Header */}
       <div className="p-5 border-b border-white/10 flex items-center justify-between bg-white/[0.01]">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-emerald/10 rounded-lg text-emerald">
-            <Sparkles size={16} />
+            <WandSparkles size={16} />
           </div>
           <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-white">Prompt Enhancer</span>
         </div>

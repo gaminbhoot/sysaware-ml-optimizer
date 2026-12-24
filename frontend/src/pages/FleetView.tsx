@@ -6,6 +6,7 @@ import { cn, getHardwareLabel } from '../lib/utils';
 import { useNotification } from '../context/NotificationContext';
 import { FleetChart } from '../components/FleetChart';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
+import { SkeletonList } from '../components/ui/Skeleton';
 
 import { useFleetStream } from '../hooks/useFleetStream';
 import { FleetStatsPanel } from '../components/fleet/FleetStatsPanel';
@@ -43,6 +44,7 @@ export const FleetView = () => {
     history,
     isConnected,
     isRefreshing,
+    isLoading,
     fetchError,
     fetchData,
     deleteNode,
@@ -156,7 +158,7 @@ export const FleetView = () => {
       </div>
 
       {fetchError && <p role="status" className="mb-4 text-sm text-rose-300">Fleet refresh failed. {fetchError}</p>}
-      <FleetStatsPanel activeNodes={filteredNodes} scopedHistory={scopedHistory} isConnected={isConnected} />
+      <FleetStatsPanel activeNodes={filteredNodes} scopedHistory={scopedHistory} isConnected={isConnected} isLoading={isLoading} />
 
       <div className="mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex flex-wrap gap-4 w-full sm:w-auto items-center">
@@ -237,15 +239,10 @@ export const FleetView = () => {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        {activeTab === 'live' ? (
-          <motion.div 
-            key="live"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="space-y-6"
-          >
+      {isLoading ? (
+          <SkeletonList label="Loading fleet" className="grid gap-4 md:gap-6 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" itemClassName="h-44 rounded-xl" />
+        ) : activeTab === 'live' ? (
+          <div className="space-y-6">
             <div className={cn("grid gap-4 md:gap-6", viewMode === 'grid' ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
               {filteredNodes.length === 0 ? (
                 <EmptyState message={hardwareFilter ? "No active nodes match this hardware." : "No active nodes detected."} />
@@ -257,25 +254,13 @@ export const FleetView = () => {
             </div>
             
             <Link to="/settings" className="inline-block text-sm text-muted hover:text-white underline">Connect another device</Link>
-          </motion.div>
+          </div>
         ) : activeTab === 'charts' ? (
-          <motion.div 
-            key="charts"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="w-full overflow-hidden"
-          >
+          <div className="w-full overflow-hidden">
             <FleetChart data={filteredHistory} />
-          </motion.div>
+          </div>
         ) : (
-          <motion.div 
-            key="history"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="space-y-4"
-          >
+          <div className="space-y-4">
             {filteredHistory.length === 0 ? (
               <EmptyState message={hardwareFilter ? "No telemetry matches this hardware." : "No reports yet. Run the SysAware CLI against this hub to record a benchmark."} />
             ) : (
@@ -283,9 +268,8 @@ export const FleetView = () => {
                 <HistoryRow key={`${record.machine_id}-${record.timestamp}-${i}`} record={record} />
               ))
             )}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       <ConfirmationModal 
         isOpen={confirmConfig.isOpen}

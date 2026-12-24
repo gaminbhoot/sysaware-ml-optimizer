@@ -43,13 +43,13 @@ export const DownloadedModelCard = ({
     Badge = <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 text-[8px] font-mono tracking-wider uppercase">Loaded</span>;
     RightIcon = (
       <div className="flex items-center gap-1.5">
-        <Database size={12} className="text-blue-500 flex-shrink-0 group-hover:scale-110 transition-transform" />
-        <span className="text-[8px] font-mono tracking-wider uppercase opacity-0 group-hover:opacity-100 transition-opacity bg-blue-500/20 px-1 py-0.5 rounded text-blue-300">Activate</span>
+        <Database size={12} className="text-blue-500 flex-shrink-0" />
+        <span className="text-[8px] font-mono tracking-wider uppercase opacity-0 group-hover:opacity-100 bg-blue-500/20 px-1 py-0.5 rounded text-blue-300">Activate</span>
       </div>
     );
   } else {
     cardStyle = "bg-white/[0.02] border-white/5 text-white/60 hover:border-white/20 hover:bg-white/[0.05] hover:text-white/80";
-    RightIcon = <Zap size={12} className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 text-white/40" />;
+    RightIcon = <Zap size={12} className="opacity-0 group-hover:opacity-100 flex-shrink-0 text-white/40" />;
   }
 
   return (
@@ -57,7 +57,7 @@ export const DownloadedModelCard = ({
       onClick={() => !isActive && !isDisabled && onModelClick(model)}
       disabled={isDisabled}
       className={cn(
-        "p-3 rounded-lg border text-left transition-all group flex items-center justify-between",
+        "p-3 rounded-lg border text-left group flex items-center justify-between",
         cardStyle,
         isDisabled && "opacity-40 cursor-not-allowed pointer-events-none"
       )}
