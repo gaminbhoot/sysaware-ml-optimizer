@@ -125,6 +125,19 @@ ADMIN_ROUTES = [
 def _key_matches(provided: str | None, expected: str | None) -> bool:
     return bool(provided and expected) and secrets.compare_digest(provided.encode(), expected.encode())
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+PROXY_HEADERS = {"forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"}
+
+def _is_from_this_computer(request: Request) -> bool:
+    """True for a direct request from this computer, not one passed on by a proxy or sent by another website."""
+    return (
+        request.client is not None and request.client.host in LOOPBACK_HOSTS
+        # A rebound DNS name reaches loopback too, so the request must also be addressed to it.
+        and request.url.hostname in LOOPBACK_HOSTS
+        and not any(name in request.headers for name in PROXY_HEADERS)
+        and request.headers.get("sec-fetch-site") != "cross-site"
+    )
+
 async def security_middleware(request: Request, call_next):
     path = request.url.path
     client_ip = request.client.host if request.client else "unknown"
@@ -174,12 +187,13 @@ async def security_middleware(request: Request, call_next):
 
         # Determine if we skip API auth in dev loopback mode
         sysaware_bind = getattr(config, "SYSAWARE_BIND", "127.0.0.1")
-        is_loopback = sysaware_bind.strip().lower() in ["127.0.0.1", "localhost", "::1"]
+        is_loopback = sysaware_bind.strip().lower() in LOOPBACK_HOSTS
         is_dev = getattr(config, "IS_DEV", True)
         disable_auth = getattr(config, "SYSAWARE_DISABLE_AUTH", False)
-        # A rebound DNS name reaches loopback too, so the request must also be addressed to it.
-        is_local_host = request.url.hostname in {"127.0.0.1", "localhost", "::1"}
-        dev_no_auth = disable_auth or (is_dev and is_loopback and is_local_host)
+        is_local_host = request.url.hostname in LOOPBACK_HOSTS
+        dev_no_auth = disable_auth or (is_dev and (
+            (is_loopback and is_local_host) or _is_from_this_computer(request)
+        ))
 
         if not is_authenticated and not dev_no_auth:
             sysaware_api_key = getattr(config, "SYSAWARE_API_KEY", None)

@@ -58,6 +58,12 @@ describe('FleetView Robustness', () => {
     });
   });
 
+  it('says when the access key is missing', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ detail: 'Unauthorized' }, { status: 401 }));
+    renderWithProviders(<FleetView />);
+    expect(await screen.findByText(/needs the access key/)).toBeInTheDocument();
+  });
+
   it('renders active nodes correctly', async () => {
     const mockNodes = [
       {

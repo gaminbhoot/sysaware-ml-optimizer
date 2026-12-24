@@ -329,3 +329,24 @@ def test_proxy_allowlist_ignores_case(monkeypatch):
 
     monkeypatch.setenv("SYSAWARE_ALLOWED_PROXIES", "MyHost.local")
     assert runpy.run_path(config.__file__)["ALLOWED_PROXIES"] == ["myhost.local"]
+
+
+@pytest.mark.parametrize("client_ip, headers, is_dev, status", [
+    ("127.0.0.1", {}, True, 200),
+    ("127.0.0.1", {"Sec-Fetch-Site": "same-origin"}, True, 200),
+    ("192.168.1.20", {}, True, 401),
+    ("192.168.1.20", {"Host": "localhost:8000"}, True, 401),
+    ("127.0.0.1", {"Host": "192.168.1.5:8000"}, True, 401),
+    ("127.0.0.1", {"Host": "evil.example"}, True, 401),
+    ("127.0.0.1", {"X-Forwarded-For": "203.0.113.9"}, True, 401),
+    ("127.0.0.1", {"Sec-Fetch-Site": "cross-site"}, True, 401),
+    ("127.0.0.1", {}, False, 401),
+])
+def test_open_server_trusts_only_direct_local_requests(monkeypatch, client_ip, headers, is_dev, status):
+    import sysaware.api.config as config
+    monkeypatch.setattr(config, "SYSAWARE_BIND", "0.0.0.0")
+    monkeypatch.setattr(config, "SYSAWARE_API_KEY", "test_key")
+    monkeypatch.setattr(config, "SYSAWARE_DISABLE_AUTH", False)
+    monkeypatch.setattr(config, "IS_DEV", is_dev)
+    client = TestClient(app, base_url="http://localhost:8000", client=(client_ip, 50000))
+    assert client.get("/api/fleet/active", headers={"X-API-Key": "", **headers}).status_code == status
