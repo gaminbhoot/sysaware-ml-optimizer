@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { deviceName, gpuName, scanDevice } from './deviceScan';
+import { deviceName, gpuName, memoryLabel, scanDevice } from './deviceScan';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,4 +36,9 @@ it.each([['Android', '(Linux; Android 10; K)', false], ['Mac', '(Macintosh; Inte
     const scan = scanDevice();
     expect(scan).toMatchObject({ device, hiddenByBrave: true, gpu: null, cpuThreads: null, memoryGb: null });
     expect(scan.screen === null).toBe(screenHidden);
+  });
+
+it.each([['Android', 8, '8 GB or more'], ['Android', 4, 'About 4 GB'], ['Windows', 8, 'About 8 GB'], ['Mac', 32, '32 GB or more'], ['iPhone', null, null]])(
+  'labels memory on %s reporting %s', (device, memoryGb, label) => {
+    expect(memoryLabel({ device, memoryGb })).toBe(label);
   });
