@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MonitorSmartphone } from 'lucide-react';
 import { Card } from '../ui/Card';
+import { DevicePairing } from './DevicePairing';
 import { useNotification } from '../../context/NotificationContext';
 
 const SHELLS = {
@@ -8,7 +9,7 @@ const SHELLS = {
   windows: { label: 'Windows PowerShell', setKey: '$env:SYSAWARE_API_KEY="your_api_key"' },
 };
 
-export const ConnectDevice = () => {
+export const ConnectDevice = ({ canManage }: { canManage: boolean }) => {
   const { addNotification } = useNotification();
   const [shell, setShell] = useState<keyof typeof SHELLS>('unix');
   const [copied, setCopied] = useState('');
@@ -43,17 +44,13 @@ export const ConnectDevice = () => {
     <Card>
       <h2 className="text-lg text-white mb-2 flex items-center gap-2"><MonitorSmartphone size={18} className="text-muted" /> Other devices</h2>
       <p className="text-sm text-muted mb-6">Optional. Phones and other computers on your network can use the model running here.</p>
-      {isLocal && (
-        <p className="text-sm text-silver mb-6">
-          Other devices can only connect if the server was started with <code>SYSAWARE_BIND=0.0.0.0</code> and an API key. Replace <code>&lt;this-computer-ip&gt;</code> with this computer's network address.
-        </p>
-      )}
       <div className="space-y-6">
-        {snippet('Chat from a phone or browser: open this address', `${hub}/prompt`)}
+        {canManage && <DevicePairing />}
         <details>
           <summary className="cursor-pointer text-sm text-silver">Benchmark another computer</summary>
           <div className="mt-4 space-y-6">
             <p className="text-sm text-muted">Run these from a copy of SysAware on that computer. Results appear in Fleet.</p>
+            {isLocal && <p className="text-sm text-silver">Replace <code>&lt;this-computer-ip&gt;</code> with this computer's network address.</p>}
             <label className="flex items-center gap-3 text-sm text-silver">
               Terminal
               <select value={shell} onChange={event => setShell(event.target.value as keyof typeof SHELLS)} className="bg-background border border-white/10 rounded-lg px-3 py-2 text-white">

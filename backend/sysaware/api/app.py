@@ -32,6 +32,7 @@ from .routers import (
     telemetry,
     prompt,
     voice,
+    devices,
 )
 from .services import telemetry as telemetry_service
 from sysaware.infrastructure import store
@@ -119,6 +120,7 @@ app.include_router(runtimes.router)
 app.include_router(telemetry.router)
 app.include_router(prompt.router)
 app.include_router(voice.router)
+app.include_router(devices.router)
 
 # --- Serve React Frontend ---
 class FrontendFiles(StaticFiles):

@@ -11,7 +11,7 @@ const Protected = () => <button onClick={() => void fetchApi('/api/system')}>Loa
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) =>
-    Response.json({}, { status: new Headers(init.headers).get('X-API-Key') === 'right-key' ? 200 : 401 })));
+    Response.json({ devices: [] }, { status: new Headers(init.headers).get('X-API-Key') === 'right-key' ? 200 : 401 })));
 });
 afterEach(() => {
   sessionStorage.clear();
@@ -32,7 +32,7 @@ it('asks for a key when the server refuses access, then returns to the page', as
   const input = await screen.findByLabelText('Access key');
   fireEvent.change(input, { target: { value: 'wrong-key' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(await screen.findByText('This server needs a valid API key.')).toBeInTheDocument();
+  expect(await screen.findByText(/needs a valid API key/)).toBeInTheDocument();
 
   fireEvent.change(input, { target: { value: 'right-key' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));

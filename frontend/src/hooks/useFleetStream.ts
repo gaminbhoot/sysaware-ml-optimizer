@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { api } from '../lib/api';
+import { api, getCredential } from '../lib/api';
 import type { TelemetryData } from '../components/FleetChart';
 import type { SystemProfile } from '../types';
 
@@ -92,7 +92,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     const connectStream = async () => {
       let token = '';
       try {
-        if (sessionStorage.getItem('sysaware_api_key')) token = await api.getStreamToken();
+        if (getCredential()) token = await api.getStreamToken();
       } catch (error) {
         console.error('Failed to obtain a Fleet stream token:', error);
       }

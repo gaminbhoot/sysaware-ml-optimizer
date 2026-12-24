@@ -24,6 +24,7 @@ from .models import (
     DiagnosticRequest,
     RuntimeTuneRequest,
     InferenceEstimateRequest,
+    DeviceClaimRequest,
     ChatMessage,
     ChatRequest,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "DiagnosticRequest",
     "RuntimeTuneRequest",
     "InferenceEstimateRequest",
+    "DeviceClaimRequest",
     "ChatMessage",
     "ChatRequest",
 ]

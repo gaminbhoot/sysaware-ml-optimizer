@@ -3,9 +3,11 @@ import json
 import secrets
 import collections
 import asyncio
+import anyio
 from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from . import config
+from .services.devices import is_device_token
 
 # --- Rate Limiting & Concurrency Infrastructure ---
 class SimpleRateLimiter:
@@ -157,7 +159,7 @@ async def security_middleware(request: Request, call_next):
             
         # Check stream token first if it is /api/telemetry/stream
         is_authenticated = False
-        if path == "/api/health":
+        if path in {"/api/health", "/api/devices/claim"}:
             is_authenticated = True
         elif path == "/api/telemetry/stream":
             stream_key = provided_key or query_key
@@ -185,10 +187,17 @@ async def security_middleware(request: Request, call_next):
             if sysaware_api_key:
                 is_admin = _key_matches(provided_key, sysaware_admin_key)
                 if not is_admin and not _key_matches(provided_key, sysaware_api_key):
-                    return JSONResponse(
-                        status_code=401,
-                        content={"detail": "Unauthorized: Invalid or missing API key."}
-                    )
+                    if not await anyio.to_thread.run_sync(is_device_token, provided_key):
+                        return JSONResponse(
+                            status_code=401,
+                            content={"detail": "Unauthorized: Invalid or missing API key."}
+                        )
+                    # A connected device must not be able to connect or remove others.
+                    if path.startswith("/api/devices"):
+                        return JSONResponse(
+                            status_code=403,
+                            content={"detail": "Manage devices from a browser that uses the access key."}
+                        )
                 
                 # If it is an admin route, check admin key
                 is_admin_route = any(path.startswith(r) for r in ADMIN_ROUTES) or (

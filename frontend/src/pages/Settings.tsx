@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { KeyRound, Plug, User } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { api, API_KEY_STORAGE, fetchApi } from '../lib/api';
+import { api, API_KEY_STORAGE, fetchApi, getCredential } from '../lib/api';
 import { Card } from '../components/ui/Card';
 import { ConnectDevice } from '../components/settings/ConnectDevice';
 import type { Runtime } from '../types';
@@ -11,8 +11,9 @@ import type { Runtime } from '../types';
 const ACCESS = {
   checking: 'Checking…',
   connected: 'Connected with the saved key.',
+  paired: 'Connected. This device was added with a QR code.',
   open: 'Connected. This device does not need a key.',
-  denied: 'This server needs a valid API key.',
+  denied: 'This server needs a valid API key. On a phone, scan the QR code from Settings on the main computer instead.',
   offline: 'The SysAware server is not responding.',
 };
 const RUNTIMES: Record<Runtime, { label: string; port: number }> = {
@@ -27,7 +28,9 @@ async function checkAccess(): Promise<keyof typeof ACCESS> {
     const response = await fetchApi('/api/fleet/active');
     if (response.status === 401) return 'denied';
     if (!response.ok) return 'offline';
-    return sessionStorage.getItem(API_KEY_STORAGE) ? 'connected' : 'open';
+    const credential = getCredential();
+    if (!credential) return 'open';
+    return credential.source === 'device' ? 'paired' : 'connected';
   } catch {
     return 'offline';
   }
@@ -55,7 +58,7 @@ export const Settings = () => {
     setAccess('checking');
     const result = await checkAccess();
     setAccess(result);
-    if (returnTo && (result === 'connected' || result === 'open')) navigate(returnTo);
+    if (returnTo && result !== 'denied' && result !== 'offline') navigate(returnTo);
   };
 
   const testRuntime = async () => {
@@ -121,7 +124,7 @@ export const Settings = () => {
           <p role="status" className={access === 'denied' || access === 'offline' ? 'text-sm text-rose-300' : 'text-sm text-silver'}>{ACCESS[access]}</p>
         </Card>
 
-        <ConnectDevice />
+        <ConnectDevice canManage={access === 'connected' || access === 'open'} />
 
         <Card>
           <h2 className="text-lg text-white mb-4 flex items-center gap-2"><User size={18} className="text-muted" /> Personal</h2>
