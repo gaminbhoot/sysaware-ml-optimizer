@@ -5,9 +5,9 @@ import time
 import tracemalloc
 import warnings
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
-from sysaware.api.config import PROJECT_ROOT
 from .contracts import PerformanceEstimate
 from .logging_utils import get_logger
 from .benchmark import run_llm_benchmark
@@ -237,7 +237,7 @@ def _load_prediction_artifacts() -> tuple[Any, Any, Any, Any | None] | None:
 	except ImportError:
 		return None
 
-	data_dir = PROJECT_ROOT / "data"
+	data_dir = Path(__file__).resolve().parents[3] / "data"
 	try:
 		with warnings.catch_warnings():
 			warnings.simplefilter("ignore")
