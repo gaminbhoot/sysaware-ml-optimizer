@@ -47,11 +47,11 @@ export const TuneTab = ({
         </div>
 
         {runtimeSamples.length > 0 && (
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-4">
             {runtimeSamples.map(sample => (
               <div key={sample.test} className="bg-white/[0.03] border border-white/5 rounded-2xl p-6">
                 <p className="text-sm text-white/60">{TEST_LABELS[sample.test]}</p>
-                <p className="text-3xl font-mono my-3">{sample.tokens_per_second.toFixed(1)} tok/s</p>
+                <p className="text-xl font-mono my-3 whitespace-nowrap">{sample.tokens_per_second.toFixed(1)} tok/s</p>
                 <p className="text-xs text-white/60">First token in {sample.time_to_first_token_seconds.toFixed(2)} s</p>
                 {sample.concurrency > 1 && <p className="text-xs text-white/60">{sample.combined_tokens_per_second.toFixed(1)} tok/s combined</p>}
               </div>
