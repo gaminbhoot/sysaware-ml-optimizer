@@ -165,7 +165,15 @@ def test_normal_os_contains_system_and_release(reset_profiler_deps: None, monkey
     profile = sp.get_system_profile()
     assert profile["os"] == "Windows 11"
 
-def test_system_profiler_mps(reset_profiler_deps: None, monkeypatch: pytest.MonkeyPatch) -> None:
+
+@pytest.mark.parametrize(("machine", "expected"), [
+    ("arm64", ("Apple Silicon MPS", "None")),
+    ("x86_64", ("None", "Apple Silicon MPS")),
+])
+def test_system_profiler_mps(
+    reset_profiler_deps: None, monkeypatch: pytest.MonkeyPatch, machine: str, expected: tuple[str, str],
+) -> None:
+    monkeypatch.setattr(sp.platform, "machine", lambda: machine)
     fake_psutil = SimpleNamespace(
         cpu_count=lambda logical=False: 8,
         virtual_memory=lambda: SimpleNamespace(total=16 * 1024**3, available=10 * 1024**3),
@@ -183,6 +191,7 @@ def test_system_profiler_mps(reset_profiler_deps: None, monkeypatch: pytest.Monk
     assert profile["gpu_vram_gb"] == 10.0
     assert profile["ram_gb"] == 16.0
     assert profile["gpu_backend"] == "mps"
+    assert (profile["igpu_name"], profile["dgpu_name"]) == expected
 
 
 def test_darwin_npu_detection_requires_explicit_probe(reset_profiler_deps: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -193,7 +202,7 @@ def test_darwin_npu_detection_requires_explicit_probe(reset_profiler_deps: None,
 
     def fake_run(cmd, *args, **kwargs):
         if "ioreg" in cmd:
-            return SimpleNamespace(returncode=0, stdout="+-o AppleANE  <class AppleANE, id 0x100000>")
+            return SimpleNamespace(returncode=0, stdout="+-o H11ANE  <class H11ANEIn, id 0x100000>")
         raise OSError("unexpected command")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
