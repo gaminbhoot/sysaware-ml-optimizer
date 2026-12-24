@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, ScanLine } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { cn } from '../lib/utils';
 import { SystemStatsList } from '../components/SystemStatsList';
 import { SkeletonList } from '../components/ui/Skeleton';
 import { api } from '../lib/api';
+import { DeviceScanResult } from '../components/DeviceScanResult';
+import { scanDevice, type DeviceScan } from '../lib/deviceScan';
 
 export const Profiler = () => {
   const { systemProfile, setSystemProfile } = useStore();
   const [loading, setLoading] = useState(!systemProfile);
+  const [deviceScan, setDeviceScan] = useState<DeviceScan | null>(null);
 
   const runProfiler = async () => {
     setLoading(true);
@@ -37,19 +40,30 @@ export const Profiler = () => {
            <p className="text-luxury-subheading mt-2 md:mt-4 text-white/40 !text-sm md:!text-base">Hardware of the computer running SysAware</p>
         </div>
 
-        <button
-          onClick={runProfiler}
-          disabled={loading}
-          className={cn(
-            "p-3 md:p-4 rounded-xl bg-white/5 border border-white/10 text-white/40 hover:text-white transition-all flex items-center gap-2 shrink-0",
-            loading && "text-emerald"
-          )}
-          title="Refresh Profile"
-        >
-          <RefreshCw size={18} className={cn(loading && "animate-spin")} />
-          <span className="text-xs font-medium md:hidden">Refresh Telemetry</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={runProfiler}
+            disabled={loading}
+            className={cn(
+              "p-3 md:p-4 rounded-xl bg-white/5 border border-white/10 text-white/40 hover:text-white transition-all flex items-center gap-2 shrink-0",
+              loading && "text-emerald"
+            )}
+            title="Refresh Profile"
+          >
+            <RefreshCw size={18} className={cn(loading && "animate-spin")} />
+            <span className="text-xs font-medium md:hidden">Refresh Telemetry</span>
+          </button>
+          <button
+            onClick={() => setDeviceScan(scanDevice())}
+            className="p-3 md:p-4 rounded-xl bg-white/5 border border-white/10 text-white/40 hover:text-white transition-all flex items-center gap-2 shrink-0"
+          >
+            <ScanLine size={18} />
+            <span className="text-xs font-medium">Scan this device</span>
+          </button>
+        </div>
       </div>
+
+      {deviceScan && <DeviceScanResult scan={deviceScan} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1">
         {/* Main Canvas */}
