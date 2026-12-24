@@ -238,11 +238,15 @@ def test_dev_no_auth_loopback(monkeypatch):
     monkeypatch.setattr(server, "SYSAWARE_API_KEY", "test_key")
     monkeypatch.setattr(config, "SYSAWARE_API_KEY", "test_key")
     
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://localhost:8000")
     client.no_auth_inject = True
     # Auth should be bypassed, so we expect 200 OK
     response = client.get("/api/fleet/active")
     assert response.status_code == 200
+
+    # A DNS name rebound to loopback does not get the bypass.
+    response = client.get("/api/fleet/active", headers={"Host": "evil.example:8000"})
+    assert response.status_code == 401
 
 
 def test_dev_auth_non_loopback(monkeypatch):
@@ -296,5 +300,32 @@ def test_env_loader_parsing():
     assert parsed["SYSAWARE_ADMIN_KEY"] == "my_cool_admin_key"
     assert parsed["EXPORTED_VAR"] == "with quotes"
 
+def test_cors_covers_preflight_and_auth_errors():
+    client = TestClient(app)
+    client.no_auth_inject = True
+    origin = {"Origin": "http://localhost:5173"}
+    preflight = client.options("/api/system", headers={
+        **origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "x-api-key",
+    })
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == origin["Origin"]
+
+    denied = client.get("/api/system", headers=origin)
+    assert denied.status_code == 401
+    assert denied.headers["access-control-allow-origin"] == origin["Origin"]
 
 
+def test_fleet_client_key_can_use_the_backend_blacklist():
+    client = TestClient(app)
+    entry = {"machine_id": "blacklist-node", "backend": "int8", "reason": "crash"}
+    assert client.post("/api/telemetry/blacklist", json=entry).status_code == 200
+    saved = client.get("/api/telemetry/blacklist").json()["blacklist"]
+    assert any(row["machine_id"] == "blacklist-node" and row["backend"] == "int8" for row in saved)
+
+
+def test_proxy_allowlist_ignores_case(monkeypatch):
+    import runpy
+    from sysaware.api import config
+
+    monkeypatch.setenv("SYSAWARE_ALLOWED_PROXIES", "MyHost.local")
+    assert runpy.run_path(config.__file__)["ALLOWED_PROXIES"] == ["myhost.local"]
