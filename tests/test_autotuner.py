@@ -230,3 +230,31 @@ def test_unapplied_or_unmeasured_candidates_cannot_win(monkeypatch, sample_profi
     best_config, _, best_result = autotuner.autotune(DummyModel(), sample_profile, "latency")
     assert best_config["name"] == "baseline"
     assert best_result == baseline
+
+
+def test_int8_is_not_applied_when_no_layer_was_quantized() -> None:
+    torch = pytest.importorskip("torch")
+    from sysaware.core.optimizer import apply_int8_quantization
+
+    model = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3))
+    optimized, metadata = apply_int8_quantization(model)
+    assert optimized is model
+    assert metadata["applied"] is False
+
+
+def test_parity_is_relative_to_output_size_and_finite() -> None:
+    torch = pytest.importorskip("torch")
+    from sysaware.core.evaluator import validator
+
+    def scaled(factor):
+        model = torch.nn.Linear(4, 4, bias=False)
+        torch.nn.init.constant_(model.weight, factor)
+        return model
+
+    # The same 10% weight error scores the same for small and large outputs.
+    for size in (0.001, 1000.0):
+        assert validator.validate_parity(scaled(size), scaled(size * 1.1))["parity_score"] == pytest.approx(0.99, abs=1e-4)
+
+    overflowed = validator.validate_parity(scaled(1.0), scaled(float("inf")))
+    assert overflowed["parity_score"] == 0.0
+    assert "mse" not in overflowed

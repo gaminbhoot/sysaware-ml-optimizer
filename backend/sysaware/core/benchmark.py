@@ -25,6 +25,9 @@ def check_memory_headroom(model_size_mb: float, threshold: float = 0.9) -> bool:
     required_mb = model_size_mb * 1.2 
     return required_mb < (available_mb * threshold)
 
+def is_quantized(module: Any) -> bool:
+    return "quantized" in type(module).__module__
+
 def synchronize(device: Any) -> None:
     """Wait for queued GPU work, so a timer measures execution instead of dispatch."""
     if device.type == "cuda":
@@ -55,7 +58,7 @@ def run_llm_benchmark(model: Any, profile: dict[str, Any]) -> Tuple[Dict[str, fl
         elif hasattr(getattr(torch, "backends", None), "mps") and getattr(torch.backends, "mps").is_available():
             device_name = "mps"
     # PyTorch's dynamic quantized kernels only run on the CPU.
-    if any("quantized" in type(module).__module__ for module in model.modules()):
+    if any(is_quantized(module) for module in model.modules()):
         device_name = "cpu"
     device = torch.device(device_name)
 

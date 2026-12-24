@@ -4,6 +4,7 @@ import tempfile
 import os
 from typing import Any, Dict, List, Tuple
 
+from .benchmark import is_quantized
 from .logging_utils import get_logger
 from .plugins import registry, OptimizationPlugin
 from .evaluator import validator
@@ -85,6 +86,9 @@ class Int8QuantizationPlugin:
             except Exception:
                 pass  # In test mocks torch.backends may not be fully implemented
             optimized = quantize_dynamic(target, quantizable_modules, dtype=qint8)
+            # PyTorch silently skips layers it cannot quantize, such as convolutions.
+            if hasattr(optimized, "modules") and not any(is_quantized(module) for module in optimized.modules()):
+                return model, _base_metadata("int8", "cpu", False, ["No layer in this model supports dynamic INT8 quantization"])
             return optimized, _base_metadata("int8", "cpu", True, [])
         except Exception as exc:
             logger.warning(f"INT8 quantization failed: {exc}")

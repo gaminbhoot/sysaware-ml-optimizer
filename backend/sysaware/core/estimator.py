@@ -11,7 +11,7 @@ from typing import Any
 from .contracts import PerformanceEstimate
 from .logging_utils import get_logger
 from .model_analyzer import _sum_nested_tensors
-from .benchmark import run_llm_benchmark, synchronize
+from .benchmark import is_quantized, run_llm_benchmark, synchronize
 
 logger = get_logger(__name__)
 def _dtype_size_bytes(dtype: Any) -> int:
@@ -22,10 +22,6 @@ def _dtype_size_bytes(dtype: Any) -> int:
 	except Exception:
 		pass
 	return 4
-
-
-def _is_quantized(module: Any) -> bool:
-	return "quantized" in type(module).__module__
 
 
 def _estimate_static_memory_mb(model: Any) -> float:
@@ -45,7 +41,7 @@ def _estimate_static_memory_mb(model: Any) -> float:
 		packed_mb = sum(
 			_sum_nested_tensors(module.state_dict())[1]
 			for module in model.modules()
-			if _is_quantized(module) and not any(module.children())
+			if is_quantized(module) and not any(module.children())
 		)
 	return total_bytes / (1024 ** 2) + packed_mb
 
@@ -71,7 +67,7 @@ def _get_model_input_shape(model: Any) -> tuple[int, ...]:
 	try:
 		# Check for common layer types to infer input size
 		for module in model.modules():
-			if isinstance(module, torch.nn.Linear) or (_is_quantized(module) and hasattr(module, "in_features")):
+			if isinstance(module, torch.nn.Linear) or (is_quantized(module) and hasattr(module, "in_features")):
 				return (1, int(module.in_features))
 			if isinstance(module, (torch.nn.Conv1d, torch.nn.Conv2d, torch.nn.Conv3d)):
 				# Return batch=1, then the correct number of channels
@@ -134,7 +130,7 @@ def _run_micro_benchmark(model: Any, profile: dict[str, Any]) -> tuple[tuple[flo
 			device_name = "mps"
 
 	# PyTorch's dynamic quantized kernels only run on the CPU.
-	if device_name != "cpu" and any(_is_quantized(module) for module in model.modules()):
+	if device_name != "cpu" and any(is_quantized(module) for module in model.modules()):
 		device_name = "cpu"
 
 	device = torch.device(device_name)

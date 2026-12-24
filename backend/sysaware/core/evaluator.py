@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 from typing import Any, Dict
 try:
     import torch
@@ -53,9 +54,12 @@ class AccuracyValidator:
                 out_orig = _run(original_cpu, dummy_input)
                 out_opt = _run(optimized_cpu, dummy_input)
 
-            # Mean Squared Error between original and optimized output
+            # Error relative to the original output, so the score does not depend on the output's scale
             mse = torch.mean((out_orig - out_opt) ** 2).item()
-            parity_score = max(0.0, 1.0 - mse)
+            if not math.isfinite(mse):
+                return {"parity_score": 0.0, "status": "error: output is not finite"}
+            power = torch.mean(out_orig ** 2).item()
+            parity_score = max(0.0, 1.0 - mse / power) if power else float(mse == 0)
             
             return {
                 "parity_score": float(parity_score),
