@@ -51,7 +51,7 @@ export const ConnectDevice = ({ canManage }: { canManage: boolean }) => {
           <div className="mt-4 space-y-6">
             <p className="text-sm text-muted">Run these from a copy of SysAware on that computer. Results appear in Fleet.</p>
             {isLocal && <p className="text-sm text-silver">Replace <code>&lt;this-computer-ip&gt;</code> with this computer's network address.</p>}
-            <label className="flex items-center gap-3 text-sm text-silver">
+            <label className="flex flex-wrap items-center gap-3 text-sm text-silver">
               Terminal
               <select value={shell} onChange={event => setShell(event.target.value as keyof typeof SHELLS)} className="bg-background border border-white/10 rounded-lg px-3 py-2 text-white">
                 {Object.entries(SHELLS).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
