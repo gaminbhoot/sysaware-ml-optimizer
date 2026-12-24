@@ -83,6 +83,12 @@ def test_main_includes_requested_simulation_in_json(monkeypatch, capsys, sample_
     assert "Apple M3 Max" in json.loads(capsys.readouterr().out)["simulation"]["target_hardware"]
 
 
+def test_main_prints_requested_simulation(monkeypatch, capsys, sample_report):
+    monkeypatch.setattr(main, "run_pipeline", lambda args: sample_report)
+    assert main.main(["--model-path", "model.pt", "--simulate", "APPLE_M3_MAX"]) == 0
+    assert "Compute Gain" in capsys.readouterr().out
+
+
 def test_model_folders_keep_distinct_cached_benchmarks(tmp_path, monkeypatch):
     from safetensors.torch import save_file
     from sysaware.infrastructure import memoization
