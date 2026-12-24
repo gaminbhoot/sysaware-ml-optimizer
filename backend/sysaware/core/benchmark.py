@@ -25,6 +25,13 @@ def check_memory_headroom(model_size_mb: float, threshold: float = 0.9) -> bool:
     required_mb = model_size_mb * 1.2 
     return required_mb < (available_mb * threshold)
 
+def synchronize(device: Any) -> None:
+    """Wait for queued GPU work, so a timer measures execution instead of dispatch."""
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+    elif device.type == "mps":
+        torch.mps.synchronize()
+
 def run_llm_benchmark(model: Any, profile: dict[str, Any]) -> Tuple[Dict[str, float], float, str]:
     """
     Run a real-world inference benchmark on an LLM.
@@ -47,6 +54,9 @@ def run_llm_benchmark(model: Any, profile: dict[str, Any]) -> Tuple[Dict[str, fl
             device_name = "cuda"
         elif hasattr(getattr(torch, "backends", None), "mps") and getattr(torch.backends, "mps").is_available():
             device_name = "mps"
+    # PyTorch's dynamic quantized kernels only run on the CPU.
+    if any("quantized" in type(module).__module__ for module in model.modules()):
+        device_name = "cpu"
     device = torch.device(device_name)
 
     # Ensure model is in eval mode and on correct device
@@ -95,9 +105,12 @@ def run_llm_benchmark(model: Any, profile: dict[str, Any]) -> Tuple[Dict[str, fl
     with torch.no_grad():
         # 1. Prefill (TTFT) - Single forward pass
         try:
+            # The first pass includes one-time setup such as GPU kernel compilation.
+            model(input_ids)
+            synchronize(device)
             start_prefill = time.perf_counter()
             _ = model(input_ids)
-            if is_cuda: torch.cuda.synchronize(device)
+            synchronize(device)
             metrics["prefill_latency_ms"] = (time.perf_counter() - start_prefill) * 1000.0
         except Exception as e:
             logger.warning(f"Prefill benchmark failed: {e}")
@@ -110,7 +123,7 @@ def run_llm_benchmark(model: Any, profile: dict[str, Any]) -> Tuple[Dict[str, fl
                 max_new = 50
                 start_decode = time.perf_counter()
                 output = model.generate(input_ids, max_new_tokens=max_new, min_new_tokens=max_new, do_sample=False)
-                if is_cuda: torch.cuda.synchronize(device)
+                synchronize(device)
                 decode_duration = time.perf_counter() - start_decode
                 
                 # Actual tokens generated
@@ -125,7 +138,7 @@ def run_llm_benchmark(model: Any, profile: dict[str, Any]) -> Tuple[Dict[str, fl
                 start_sim = time.perf_counter()
                 for _ in range(10):
                     _ = model(input_ids)
-                if is_cuda: torch.cuda.synchronize(device)
+                synchronize(device)
                 metrics["decode_tokens_per_sec"] = 10 / (time.perf_counter() - start_sim)
             except Exception:
                 pass

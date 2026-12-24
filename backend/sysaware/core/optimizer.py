@@ -122,11 +122,6 @@ class Fp16ConversionPlugin:
                 target = target.to(device_name)
             if hasattr(target, "half"):
                 target = target.half()
-            # MPS does not support mixed-dtype matmul needed for accuracy validation;
-            # move the optimized model to CPU so the validator can run safely.
-            if device_name == "mps" and hasattr(target, "cpu"):
-                target = target.cpu()
-                device_name = "cpu"
             return target, _base_metadata("fp16", device_name, True, [])
         except Exception as exc:
             logger.warning(f"FP16 conversion failed: {exc}")

@@ -171,3 +171,62 @@ def test_autotune_with_all_blacklisted_modes() -> None:
     best_config, _, _ = autotuner.autotune(model, profile, "latency", blacklist=["int8", "fp16"])
     assert best_config["evaluated_candidates"] == 1
     assert best_config["name"] == "baseline"
+
+
+CPU_PROFILE = {"gpu_available": False, "ram_gb": 8.0, "gpu_vram_gb": 0.0}
+
+
+def _linear_model():
+    torch = pytest.importorskip("torch")
+    return torch.nn.Sequential(torch.nn.Linear(64, 256), torch.nn.ReLU(), torch.nn.Linear(256, 64))
+
+
+def _embedding_model():
+    torch = pytest.importorskip("torch")
+    return torch.nn.Sequential(torch.nn.Embedding(50, 32), torch.nn.Linear(32, 50))
+
+
+@pytest.mark.parametrize("build", [_linear_model, _embedding_model])
+def test_half_precision_is_validated_and_benchmarked(build) -> None:
+    from sysaware.core.estimator import estimate_performance
+    from sysaware.core.evaluator import validator
+    from sysaware.core.optimizer import _clone_model
+
+    model = build()
+    half = _clone_model(model).half()
+    parity = validator.validate_parity(model, half)
+    assert parity["status"] == "success"
+    assert parity["parity_score"] > 0.99
+    assert estimate_performance(half, CPU_PROFILE)["method"] == "static+micro-benchmark"
+
+
+def test_int8_is_measured_with_its_packed_weights() -> None:
+    from sysaware.core.estimator import _estimate_static_memory_mb, estimate_performance
+    from sysaware.core.optimizer import apply_int8_quantization
+
+    model = _linear_model()
+    quantized, metadata = apply_int8_quantization(model)
+    assert metadata["applied"], metadata["skipped_reasons"]
+    ratio = _estimate_static_memory_mb(quantized) / _estimate_static_memory_mb(model)
+    assert 0.2 < ratio < 0.35
+    assert estimate_performance(quantized, CPU_PROFILE)["method"] == "static+micro-benchmark"
+
+
+def test_nested_checkpoints_and_mixed_dtypes_are_sized() -> None:
+    torch = pytest.importorskip("torch")
+    from sysaware.core.estimator import _estimate_static_memory_mb
+
+    weights = {"full": torch.zeros(1024, 256), "half": torch.zeros(1024, 512, dtype=torch.float16)}
+    assert _estimate_static_memory_mb({"state_dict": weights}) == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("applied, method", [(False, "static+micro-benchmark"), (True, "static")])
+def test_unapplied_or_unmeasured_candidates_cannot_win(monkeypatch, sample_profile, applied, method) -> None:
+    baseline = {"latency_range_ms": (1.0, 2.0), "memory_mb": 10.0, "confidence": "high", "method": "static+micro-benchmark"}
+    invented = {"latency_range_ms": (0.0, 0.1), "memory_mb": 0.0, "confidence": "low", "method": method}
+    monkeypatch.setattr(autotuner, "_baseline_candidate", lambda model, profile: (model, {"method": "baseline"}, baseline))
+    monkeypatch.setattr(autotuner, "optimize_model", lambda model, profile, mode: (model, {"method": mode, "applied": applied}))
+    monkeypatch.setattr(autotuner, "estimate_performance", lambda model, profile: invented)
+    best_config, _, best_result = autotuner.autotune(DummyModel(), sample_profile, "latency")
+    assert best_config["name"] == "baseline"
+    assert best_result == baseline

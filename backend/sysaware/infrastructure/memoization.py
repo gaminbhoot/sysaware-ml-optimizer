@@ -15,7 +15,8 @@ def _generate_cache_key(model_hash: str, goal: str, system_profile: dict) -> str
         "dgpu": system_profile.get("dgpu_name"),
         "os": system_profile.get("os")
     }
-    key_data = f"{model_hash}:{goal}:{json.dumps(hw_summary, sort_keys=True)}"
+    # Bump the version when measurements change, so older results are not reused.
+    key_data = f"v2:{model_hash}:{goal}:{json.dumps(hw_summary, sort_keys=True)}"
     return hashlib.sha256(key_data.encode()).hexdigest()
 
 def get_cached_strategy(model_hash: str, goal: str, system_profile: dict) -> Optional[dict]:
