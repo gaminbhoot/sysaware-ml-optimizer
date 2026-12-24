@@ -1,7 +1,5 @@
 import os
-import sys
 import time
-import subprocess
 from pathlib import Path
 import anyio
 from huggingface_hub import HfApi
@@ -191,42 +189,6 @@ def generate_description(repo_id: str, downloads: int, likes: int) -> str:
     elif downloads > 0:
         desc += f" {downloads} downloads on Hugging Face."
     return desc
-
-async def browse_model_file(is_path_allowed_fn) -> dict:
-    """Invokes system file dialog for choosing model path."""
-    if sys.platform == "darwin":
-        def run_osascript():
-            script = 'POSIX path of (choose file with prompt "Select PyTorch Model:")'
-            return subprocess.run(
-                ['osascript', '-e', script],
-                capture_output=True, text=True, check=True
-            )
-        try:
-            result = await anyio.to_thread.run_sync(run_osascript)
-            file_path = result.stdout.strip()
-            if not is_path_allowed_fn(file_path):
-                return {"status": "error", "error_type": "path_not_allowed", "detail": "Access denied: Model path is outside configured model directories."}
-            return {"status": "success", "path": file_path}
-        except subprocess.CalledProcessError as e:
-            return {"status": "cancelled", "detail": e.stderr}
-    else:
-        def tk_browse():
-            try:
-                import tkinter as tk
-                from tkinter import filedialog
-                root = tk.Tk()
-                root.withdraw()
-                root.wm_attributes('-topmost', 1)
-                file_path = filedialog.askopenfilename(master=root, filetypes=[("PyTorch Models", "*.pt *.pth"), ("All Files", "*.*")])
-                root.destroy()
-                return file_path
-            except Exception:
-                return ""
-        file_path = await anyio.to_thread.run_sync(tk_browse)
-        if file_path and not is_path_allowed_fn(file_path):
-            return {"status": "error", "error_type": "path_not_allowed", "detail": "Access denied: Model path is outside configured model directories."}
-        return {"status": "success", "path": file_path}
-
 
 def list_model_files(directory: str | None = None) -> dict:
     """List directories and loadable checkpoints inside the model allowlist."""

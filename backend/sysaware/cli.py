@@ -71,14 +71,6 @@ def _get_headers() -> dict[str, str]:
 		headers["X-API-Key"] = api_key
 	return headers
 
-def check_approval(server_url: str, machine_id: str):
-	"""Deprecated: auto-approval is now handled by /api/fleet/join/request.
-
-    Retained as a no-op so any external caller doesn't break; the pipeline no
-    longer waits for admin approval — nodes join the fleet immediately.
-    """
-	return True
-
 def send_heartbeat(server_url: str, machine_id: str, profile: SystemProfile, status: str | None) -> bool:
 	try:
 		response = requests.post(

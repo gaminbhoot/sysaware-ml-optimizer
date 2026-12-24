@@ -182,17 +182,6 @@ def detect_drift(model_hash: str, current_latency: float, current_throughput: fl
             "reference_throughput": ref['reference_throughput']
         }
 
-def create_join_request(machine_id):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        now = datetime.now(timezone.utc).isoformat()
-        cursor.execute("""
-            INSERT INTO pending_nodes (machine_id, status, timestamp)
-            VALUES (?, 'pending', ?)
-            ON CONFLICT(machine_id) DO UPDATE SET timestamp = excluded.timestamp
-        """, (machine_id, now))
-        conn.commit()
-
 def mark_node_active(machine_id):
     """Make a node show up in /api/fleet/active immediately on join.
 

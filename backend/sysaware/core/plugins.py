@@ -4,11 +4,6 @@ from .logging_utils import get_logger
 
 logger = get_logger("sysaware.plugins")
 
-class OptimizationResult:
-    def __init__(self, model: Any, metadata: Dict[str, Any]):
-        self.model = model
-        self.metadata = metadata
-
 class OptimizationPlugin(Protocol):
     """Protocol for defining new optimization backends."""
     def apply(self, model: Any, profile: Dict[str, Any]) -> tuple[Any, Dict[str, Any]]:
