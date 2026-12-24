@@ -26,3 +26,14 @@ it('leaves out what the browser does not share', () => {
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 10; K)', maxTouchPoints: 5, hardwareConcurrency: 8 });
   expect(scanDevice()).toMatchObject({ device: 'Android', gpu: null, cpuThreads: 8, memoryGb: null });
 });
+
+it.each([['Android', '(Linux; Android 10; K)', false], ['Mac', '(Macintosh; Intel Mac OS X 10_15_7)', true]])(
+  'does not show the values Brave makes up on %s', (device, platform, screenHidden) => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      getExtension: () => null, getParameter: () => 'Brave',
+    } as unknown as RenderingContext);
+    vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 ${platform}`, maxTouchPoints: 0, hardwareConcurrency: 4, deviceMemory: 2 });
+    const scan = scanDevice();
+    expect(scan).toMatchObject({ device, hiddenByBrave: true, gpu: null, cpuThreads: null, memoryGb: null });
+    expect(scan.screen === null).toBe(screenHidden);
+  });

@@ -3,7 +3,9 @@ export interface DeviceScan {
   gpu: string | null;
   cpuThreads: number | null;
   memoryGb: number | null;
-  screen: string;
+  screen: string | null;
+  /** Brave replaced the real values to prevent tracking. */
+  hiddenByBrave: boolean;
 }
 
 export function deviceName(): string {
@@ -36,12 +38,19 @@ function readGpu(): string | null {
 /** Reads what this browser shares. Nothing is sent to the server. */
 export function scanDevice(): DeviceScan {
   const ratio = window.devicePixelRatio || 1;
+  const device = deviceName();
+  const gpu = readGpu();
+  // With Shields on, Brave names itself as the GPU and randomises threads, memory and, on computers, screen size.
+  const hiddenByBrave = gpu === 'Brave';
   return {
-    device: deviceName(),
-    gpu: readGpu(),
-    cpuThreads: navigator.hardwareConcurrency || null,
+    device,
+    hiddenByBrave,
+    gpu: hiddenByBrave ? null : gpu,
+    cpuThreads: hiddenByBrave ? null : navigator.hardwareConcurrency || null,
     // Missing in Safari and Firefox, and in every browser over plain HTTP.
-    memoryGb: (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null,
-    screen: `${Math.round(window.screen.width * ratio)} × ${Math.round(window.screen.height * ratio)}`,
+    memoryGb: hiddenByBrave ? null : (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? null,
+    screen: hiddenByBrave && device !== 'Android'
+      ? null
+      : `${Math.round(window.screen.width * ratio)} × ${Math.round(window.screen.height * ratio)}`,
   };
 }
