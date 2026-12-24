@@ -113,7 +113,7 @@ export const FleetView = () => {
 
   return (
     <div className="min-h-screen bg-background pt-10 pb-24 px-6 md:pt-14 md:pb-12 md:px-12 relative">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end mb-12 lg:mb-16 gap-8">
+      <div className="flex flex-col 2xl:flex-row justify-between items-start 2xl:items-end mb-12 2xl:mb-16 gap-8">
         <div>
           <h1 className="text-4xl md:text-5xl font-light tracking-tighter mb-2">
             Fleet <span className="text-white/20 italic">Status</span>
@@ -121,14 +121,12 @@ export const FleetView = () => {
           <p className="text-luxury-subheading text-muted text-sm md:text-base max-w-xl font-light">Real-time distributed telemetry, system performance, and active nodes.</p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 md:gap-6 w-full lg:w-auto">
-          <div className="flex p-1 bg-white/[0.03] rounded-xl overflow-x-auto no-scrollbar scroll-smooth">
+        <div className="flex flex-wrap items-center gap-4 md:gap-6 w-full 2xl:w-auto">
+          <div className="flex p-1 bg-white/[0.03] rounded-xl flex-wrap">
             <TabButton active={activeTab === 'live'} onClick={() => setActiveTab('live')} icon={Activity} label="Live" count={activeNodes.length} />
             <TabButton active={activeTab === 'charts'} onClick={() => setActiveTab('charts')} icon={BarChart2} label="Charts" />
             <TabButton active={activeTab === 'history'} onClick={() => setActiveTab('history')} icon={History} label="History" count={history.length} />
           </div>
-
-          <div className="hidden sm:block h-8 w-px bg-border" />
 
           <div className="flex items-center gap-4">
             <div className="flex bg-white/[0.03] border border-white/[0.05] rounded-xl p-1 text-xs">
