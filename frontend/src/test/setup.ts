@@ -18,3 +18,8 @@ const MockEventSource = vi.fn().mockImplementation(function(this: any, url: stri
 });
 
 vi.stubGlobal('EventSource', MockEventSource);
+
+// Newer Node versions define an empty localStorage global that hides the one from jsdom.
+if (!globalThis.localStorage) {
+  Object.defineProperty(globalThis, 'localStorage', { value: window.sessionStorage, configurable: true });
+}

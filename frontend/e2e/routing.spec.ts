@@ -14,6 +14,7 @@ test.describe('Routing Refactor Validation', () => {
     await expect(page.getByRole('link', { name: 'Model' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Prompts' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Fleet' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
 
     // Check that removed routes are NOT in the sidebar
     await expect(page.getByRole('link', { name: 'Optimizer' })).not.toBeVisible();
