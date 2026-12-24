@@ -43,6 +43,7 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
         ]);
         if (historyResult.status === 'fulfilled') setHistory(historyResult.value || []);
         if (nodesResult.status === 'fulfilled') setActiveNodes(nodesResult.value || []);
+        setIsLoading(false);
 
         const error = nodesResult.status === 'rejected' ? String(nodesResult.reason)
           : historyResult.status === 'rejected' ? String(historyResult.reason) : null;
@@ -64,7 +65,6 @@ export function useFleetStream({ addNotification }: UseFleetStreamProps) {
     refresh.current = readSnapshots().finally(() => {
       refresh.current = null;
       setIsRefreshing(false);
-      setIsLoading(false);
     });
     return refresh.current;
   }, [addNotification]);
