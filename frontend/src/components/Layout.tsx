@@ -19,7 +19,7 @@ export const Layout = () => {
   }, [location.pathname, navigate]);
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#E0E0E0] font-sans overflow-x-hidden flex flex-col md:flex-row">
+    <div className="min-h-dvh bg-[#050505] text-[#E0E0E0] font-sans overflow-x-hidden flex flex-col md:flex-row">
       {/* Dynamic Radial Gradient Background */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vw] max-w-[1000px] max-h-[1000px] bg-radial-fade opacity-80" />
@@ -35,7 +35,7 @@ export const Layout = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full h-full min-h-screen will-change-[opacity,transform]"
+            className="w-full will-change-[opacity,transform]"
           >
             {outlet}
           </motion.div>

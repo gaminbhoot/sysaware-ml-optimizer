@@ -21,7 +21,7 @@ export const HubSidebarPanels = ({
   return (
     <>
       {/* Status Panel */}
-      <div className="glass-card p-8 border-white/5">
+      <div className="glass-card p-6 md:p-8 border-white/5">
         <div className="flex items-center gap-3 mb-8">
           <div className="p-2 bg-white/5 rounded-lg">
             <Activity size={18} className="text-white/40" />
@@ -33,7 +33,7 @@ export const HubSidebarPanels = ({
           <div className="p-5 bg-white/[0.03] rounded-2xl border border-white/5 flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-[9px] font-mono uppercase text-white/30 tracking-widest mb-1">Active Backend</span>
-              <span className="text-xs font-mono text-emerald uppercase tracking-tighter col-span-2 break-all max-w-[200px]">
+              <span className="text-xs font-mono text-emerald uppercase tracking-tighter col-span-2 break-words">
                 {modelAnalysis?.external_source || (modelPath ? 'Local Filesystem' : 'None')}
               </span>
             </div>
@@ -41,11 +41,11 @@ export const HubSidebarPanels = ({
           </div>
 
           <div className="space-y-4 pt-4 border-t border-white/5">
-            <div className="flex justify-between items-center text-[10px] font-mono tracking-tight">
+            <div className="flex justify-between items-center gap-3 text-[10px] font-mono tracking-tight">
               <span className="text-white/20">System ID</span>
-              <span className="text-white/60 truncate max-w-[150px]">{systemProfile?.machine_id || 'UNREGISTERED'}</span>
+              <span className="text-white/60 truncate min-w-0">{systemProfile?.machine_id || 'UNREGISTERED'}</span>
             </div>
-            <div className="flex justify-between items-center text-[10px] font-mono tracking-tight">
+            <div className="flex justify-between items-center gap-3 text-[10px] font-mono tracking-tight">
               <span className="text-white/20">Optimization Goal</span>
               <span className="text-white/60 uppercase">{goal}</span>
             </div>
@@ -55,7 +55,7 @@ export const HubSidebarPanels = ({
       
       {/* Security Protocol */}
       <div className={cn(
-        "glass-card p-8 border-white/5 transition-all duration-500", 
+        "glass-card p-6 md:p-8 border-white/5 transition-all duration-500", 
         unsafeLoad && 'border-red-500/30 shadow-[0_0_50px_rgba(239,68,68,0.1)]'
       )}>
         <div className="flex items-center gap-3 mb-8">

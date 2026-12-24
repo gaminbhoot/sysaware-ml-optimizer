@@ -104,12 +104,12 @@ interface StatsCardProps {
 }
 
 const StatsCard = memo(({ label, value, icon: Icon, color = "text-white" }: StatsCardProps) => (
-  <Card className="flex items-center justify-between group p-5 md:p-6 border-transparent">
+  <Card className="flex items-center justify-between gap-3 group p-5 md:p-6 border-transparent">
     <div>
       <p className="text-luxury-mono mb-1 text-[9px] md:text-[11px] opacity-50 group-hover:opacity-100 transition-opacity">{label}</p>
       <h3 className={cn("text-xl md:text-2xl font-bold tracking-tight", color)}>{value}</h3>
     </div>
-    <div className="w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-white/[0.03] flex items-center justify-center group-hover:bg-white/[0.06] transition-all">
+    <div className="shrink-0 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-white/[0.03] flex items-center justify-center group-hover:bg-white/[0.06] transition-all">
       <Icon size={18} className="text-silver/40 group-hover:text-silver/80 transition-colors" />
     </div>
   </Card>

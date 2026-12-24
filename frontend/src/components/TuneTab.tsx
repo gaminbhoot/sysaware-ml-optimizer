@@ -16,7 +16,7 @@ export const TuneTab = ({
   runtimeSamples,
   runRuntimeTuner,
 }: TuneTabProps) => (
-  <div className="glass-card p-10">
+  <div className="glass-card p-5 sm:p-8 md:p-10">
     {!modelAnalysis?.runtimeConnection ? (
       <div className="py-20 flex flex-col items-center text-center">
         <Zap size={48} className="text-white/10 mb-6" />

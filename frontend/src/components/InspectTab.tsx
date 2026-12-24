@@ -31,6 +31,8 @@ interface InspectTabProps {
   fetchClientModels: () => Promise<void>;
 }
 
+const compactNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
 export const InspectTab = ({
   modelAnalysis,
   modelPath,
@@ -66,21 +68,21 @@ export const InspectTab = ({
       )}>
         <button 
           onClick={() => setExpandedPanel(prev => prev === 'selection' ? null : 'selection')}
-          className="w-full flex items-center justify-between p-6 md:p-8 text-left focus:outline-none group"
+          className="w-full flex items-center justify-between gap-3 p-6 md:p-8 text-left focus:outline-none group"
         >
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <div className={cn(
-              "w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-500",
+              "w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center transition-all duration-500",
               expandedPanel === 'selection' ? "bg-emerald/10 text-emerald rotate-0" : "bg-white/5 text-white/20 rotate-[-10deg] group-hover:rotate-0"
             )}>
               <Database size={24} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-lg font-light tracking-tight text-white">Model <span className="text-white/20 italic">Selection</span></h3>
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mt-1">Ingest local assets or bridge external client</p>
             </div>
           </div>
-          <div className={cn("transition-transform duration-500", expandedPanel === 'selection' ? "rotate-180 text-emerald" : "text-white/20")}>
+          <div className={cn("shrink-0 transition-transform duration-500", expandedPanel === 'selection' ? "rotate-180 text-emerald" : "text-white/20")}>
             <ChevronDown size={20} />
           </div>
         </button>
@@ -119,21 +121,21 @@ export const InspectTab = ({
       )}>
         <button 
           onClick={() => setExpandedPanel(prev => prev === 'recommendations' ? null : 'recommendations')}
-          className="w-full flex items-center justify-between p-8 md:p-10 text-left focus:outline-none group"
+          className="w-full flex items-center justify-between gap-3 p-6 md:p-8 text-left focus:outline-none group"
         >
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <div className={cn(
-              "w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-500",
+              "w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center transition-all duration-500",
               expandedPanel === 'recommendations' ? "bg-silver/10 text-silver rotate-0" : "bg-white/5 text-white/20 rotate-[10deg] group-hover:rotate-0"
             )}>
               <Sparkles size={24} />
             </div>
-            <div>
-              <h3 className="text-xl font-light tracking-tight text-white">Hardware-Aware <span className="text-white/20 italic">Recommendations</span></h3>
+            <div className="min-w-0">
+              <h3 className="text-lg font-light tracking-tight text-white [overflow-wrap:anywhere]">Hardware-Aware <span className="text-white/20 italic">Recommendations</span></h3>
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mt-1">Curated suggestions for your system profile</p>
             </div>
           </div>
-          <div className={cn("transition-transform duration-500", expandedPanel === 'recommendations' ? "rotate-180 text-silver" : "text-white/20")}>
+          <div className={cn("shrink-0 transition-transform duration-500", expandedPanel === 'recommendations' ? "rotate-180 text-silver" : "text-white/20")}>
             <ChevronDown size={20} />
           </div>
         </button>
@@ -156,25 +158,25 @@ export const InspectTab = ({
           animate={{ opacity: 1, y: 0 }}
           className="flex flex-col gap-6"
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="glass-card p-8 border-emerald/20">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-6">
+            <div className="glass-card p-6 md:p-8 border-emerald/20">
               <div className="flex items-center gap-4 mb-6">
                 <div className="p-3 bg-emerald/10 rounded-2xl text-emerald"><Cpu size={24} /></div>
                 <div>
                   <div className="text-[10px] font-mono text-white/30 uppercase tracking-[0.2em] mb-1">Total Parameters</div>
-                  <div className="font-mono text-4xl text-white tracking-tighter">{(modelAnalysis.num_params || 0).toLocaleString()}</div>
+                  <div className="font-mono text-3xl text-white tracking-tighter whitespace-nowrap" title={(modelAnalysis.num_params || 0).toLocaleString()}>{compactNumber.format(modelAnalysis.num_params || 0)}</div>
                 </div>
               </div>
               <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden">
                 <motion.div className="h-full bg-emerald" initial={{ width: 0 }} animate={{ width: '70%' }} transition={{ duration: 1.5 }} />
               </div>
             </div>
-            <div className="glass-card p-8 border-silver/20">
+            <div className="glass-card p-6 md:p-8 border-silver/20">
               <div className="flex items-center gap-4 mb-6">
                 <div className="p-3 bg-silver/10 rounded-2xl text-silver"><HardDrive size={24} /></div>
                 <div>
                   <div className="text-[10px] font-mono text-white/30 uppercase tracking-[0.2em] mb-1">Disk Footprint</div>
-                  <div className="font-mono text-4xl text-white tracking-tighter">{(modelAnalysis.size_mb || 0).toFixed(1)} <span className="text-sm opacity-30 uppercase tracking-widest ml-1">MB</span></div>
+                  <div className="font-mono text-3xl text-white tracking-tighter whitespace-nowrap">{(modelAnalysis.size_mb || 0).toFixed(1)} <span className="text-sm opacity-30 uppercase tracking-widest ml-1">MB</span></div>
                 </div>
               </div>
               <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden">

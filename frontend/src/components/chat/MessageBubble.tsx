@@ -45,7 +45,7 @@ export const MessageBubble = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.05 }}
       className={cn(
-        "flex gap-6 max-w-[85%] md:max-w-[75%] relative group/bubble",
+        "flex gap-3 sm:gap-6 max-w-full sm:max-w-[85%] md:max-w-[75%] relative group/bubble",
         isUser ? "ml-auto flex-row-reverse items-center" : "w-full items-start"
       )}
     >
@@ -112,8 +112,8 @@ export const MessageBubble = ({
       {/* Content bubble */}
       <div className={cn(
         isUser
-          ? "px-4 py-2.5 rounded-[20px] rounded-br-[5px] text-[15px] leading-[1.4] shadow-none border-0 bg-[#2f2f2f] text-white relative flex items-center min-h-[40px]"
-          : "p-4 px-1 text-[15px] leading-relaxed text-white/90 relative w-full"
+          ? "px-4 py-2.5 rounded-[20px] rounded-br-[5px] text-[15px] leading-[1.4] shadow-none border-0 bg-[#2f2f2f] text-white relative min-w-0 flex items-center min-h-[40px]"
+          : "p-4 px-1 text-[15px] leading-relaxed text-white/90 relative w-full min-w-0"
       )}>
         {/* Inline editing for User */}
         {isUser && editingMessageIndex === i ? (
@@ -151,9 +151,9 @@ export const MessageBubble = ({
 
             {/* Render actual response Markdown */}
             {isUser ? (
-              <span className="whitespace-pre-wrap break-words leading-normal block w-full">{msg.content}</span>
+              <span className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-normal block w-full">{msg.content}</span>
             ) : parsed.content ? (
-              <div className="markdown-content whitespace-pre-wrap overflow-x-auto">
+              <div className="markdown-content whitespace-pre-wrap [overflow-wrap:anywhere] overflow-x-auto">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{

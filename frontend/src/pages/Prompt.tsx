@@ -260,6 +260,11 @@ export const Prompts = () => {
     setShowSystemPromptModal(true);
   };
 
+  // Below 1024px the conversation list covers the chat.
+  const closeConversationsIfOverlaid = () => {
+    if (!window.matchMedia('(min-width: 1024px)').matches) setIsConversationsSidebarOpen(false);
+  };
+
   const saveSystemPrompt = (promptText: string) => {
     updateSystemPrompt(promptText);
     addNotification({ type: 'success', message: 'System instructions saved.' });
@@ -269,7 +274,7 @@ export const Prompts = () => {
   return (
     <div className={cn(
       "min-h-screen bg-black text-white selection:bg-emerald/30 flex flex-col",
-      isChatOpen && "h-screen overflow-hidden"
+      isChatOpen && "min-h-0 h-[calc(100dvh-5rem)] md:h-dvh overflow-hidden"
     )}>
       
       {/* Background Ambience */}
@@ -281,7 +286,7 @@ export const Prompts = () => {
       {/* Unified Header */}
       {!isChatOpen && (
         <div className="relative z-10 pt-10 pb-4 md:pt-14 md:pb-6 px-6 md:px-12 max-w-[1800px] mx-auto w-full flex-shrink-0">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-4xl md:text-6xl font-light tracking-tighter mb-1">
                 Prompt <span className="text-white/20 italic">Engine</span>
@@ -340,9 +345,10 @@ export const Prompts = () => {
             <ConversationSidebar
               conversations={conversations}
               currentChatId={currentChatId}
-              setCurrentChatId={setCurrentChatId}
+              setCurrentChatId={(id) => { setCurrentChatId(id); closeConversationsIfOverlaid(); }}
+              onClose={() => setIsConversationsSidebarOpen(false)}
               isConversationsSidebarOpen={isConversationsSidebarOpen}
-              startNewChat={startNewChat}
+              startNewChat={() => { startNewChat(); closeConversationsIfOverlaid(); }}
               isEditingConversationId={isEditingConversationId}
               setIsEditingConversationId={setIsEditingConversationId}
               editedConversationTitle={editedConversationTitle}
@@ -400,6 +406,7 @@ export const Prompts = () => {
                 >
                   <PromptLab
                     isSidebar={true}
+                    onClose={() => setIsLabSidebarOpen(false)}
                     labInput={labInput}
                     setLabInput={changeLabInput}
                     labIntent={labIntent}

@@ -54,7 +54,7 @@ export const ModelSelectionPanel = ({
       exit={{ height: 0, opacity: 0 }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div className="px-6 md:px-8 pb-8 pt-6 flex flex-col gap-6 border-t border-white/5">
+      <div className="px-4 sm:px-6 md:px-8 pb-8 pt-6 flex flex-col gap-6 border-t border-white/5">
         {/* Inner Tabs & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           {/* Inner Tabs: Path vs LM Studio */}

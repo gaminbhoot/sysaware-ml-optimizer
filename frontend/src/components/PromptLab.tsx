@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Sparkles, MessageSquare, Zap, RefreshCcw, Wand2, Copy, ArrowRight, Activity
+  Sparkles, MessageSquare, Zap, RefreshCcw, Wand2, Copy, ArrowRight, Activity, X
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import type { PromptResult } from '../lib/api';
@@ -16,6 +16,7 @@ interface PromptLabProps {
   labResult: PromptResult | null;
   injectToChat: () => void;
   addNotification: (n: any) => void;
+  onClose?: () => void;
 }
 
 const Badge = ({ children, className }: { children: React.ReactNode, className?: string }) => (
@@ -34,7 +35,8 @@ export const PromptLab = ({
   isOptimizing,
   labResult,
   injectToChat,
-  addNotification
+  addNotification,
+  onClose
 }: PromptLabProps) => {
   const intents = [
     { id: 'general', icon: <MessageSquare size={12} /> },
@@ -59,6 +61,11 @@ export const PromptLab = ({
           </div>
           <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-white">Prompt Enhancer</span>
         </div>
+        {onClose && (
+          <button onClick={onClose} aria-label="Close prompt enhancer" className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/5">
+            <X size={16} />
+          </button>
+        )}
         {!isSidebar && (
           <div className="flex items-center gap-4">
             <Badge className="bg-white/5 text-white/40 border-white/10 text-[9px]">HARDWARE AWARE</Badge>
@@ -84,14 +91,14 @@ export const PromptLab = ({
             )}
           />
           
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             {intents.map((intent) => (
               <button
                 key={intent.id}
                 disabled={isOptimizing}
                 onClick={() => setLabIntent(intent.id)}
                 className={cn(
-                  "flex items-center justify-center gap-3 py-3 rounded-xl font-mono text-[10px] uppercase tracking-widest transition-all border",
+                  "flex items-center justify-center gap-1.5 px-1 py-3 rounded-xl font-mono text-[10px] uppercase tracking-wide transition-all border",
                   labIntent === intent.id ? 'bg-white text-black border-white shadow-xl' : 'bg-white/5 text-white/40 border-white/10 hover:text-white hover:bg-white/10'
                 )}
               >
