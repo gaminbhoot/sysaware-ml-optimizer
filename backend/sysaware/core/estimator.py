@@ -10,7 +10,8 @@ from typing import Any
 
 from .contracts import PerformanceEstimate
 from .logging_utils import get_logger
-from .benchmark import run_llm_benchmark
+from .model_analyzer import _sum_nested_tensors
+from .benchmark import is_quantized, run_llm_benchmark, synchronize
 
 logger = get_logger(__name__)
 def _dtype_size_bytes(dtype: Any) -> int:
@@ -24,42 +25,25 @@ def _dtype_size_bytes(dtype: Any) -> int:
 
 
 def _estimate_static_memory_mb(model: Any) -> float:
+	if not hasattr(model, "parameters"):
+		return _sum_nested_tensors(model)[1]
 
-	total_params = 0
-	dtype_size = 4
+	total_bytes = 0
+	try:
+		for parameter in model.parameters():
+			total_bytes += int(parameter.numel()) * _dtype_size_bytes(getattr(parameter, "dtype", None))
+	except Exception as exc:
+		logger.warning("Could not size every model parameter: %s", exc)
 
-	if hasattr(model, "parameters"):
-		try:
-			params = model.parameters()
-		except Exception:
-			params = []
-
-		for parameter in params:
-			try:
-				total_params += int(parameter.numel())
-				dtype_size = _dtype_size_bytes(getattr(parameter, "dtype", None)) or dtype_size
-			except Exception:
-				continue
-
-	elif isinstance(model, dict):
-		for value in model.values():
-			if hasattr(value, "numel"):
-				try:
-					total_params += int(value.numel())
-					dtype_size = _dtype_size_bytes(getattr(value, "dtype", None)) or dtype_size
-				except Exception:
-					continue
-
-	elif isinstance(model, (list, tuple)):
-		for value in model:
-			if hasattr(value, "numel"):
-				try:
-					total_params += int(value.numel())
-					dtype_size = _dtype_size_bytes(getattr(value, "dtype", None)) or dtype_size
-				except Exception:
-					continue
-
-	return (total_params * dtype_size) / (1024 ** 2)
+	# Quantized layers keep their weights in packed state that parameters() does not return.
+	packed_mb = 0.0
+	if hasattr(model, "modules"):
+		packed_mb = sum(
+			_sum_nested_tensors(module.state_dict())[1]
+			for module in model.modules()
+			if is_quantized(module) and not any(module.children())
+		)
+	return total_bytes / (1024 ** 2) + packed_mb
 
 
 def _get_batch_size(profile: dict[str, Any]) -> int:
@@ -83,7 +67,7 @@ def _get_model_input_shape(model: Any) -> tuple[int, ...]:
 	try:
 		# Check for common layer types to infer input size
 		for module in model.modules():
-			if isinstance(module, torch.nn.Linear):
+			if isinstance(module, torch.nn.Linear) or (is_quantized(module) and hasattr(module, "in_features")):
 				return (1, int(module.in_features))
 			if isinstance(module, (torch.nn.Conv1d, torch.nn.Conv2d, torch.nn.Conv3d)):
 				# Return batch=1, then the correct number of channels
@@ -106,14 +90,27 @@ def _build_dummy_input(model: Any, batch_size: int) -> Any:
 	except ImportError:
 		return None
 	
+	try:
+		for module in model.modules():
+			if isinstance(module, torch.nn.Embedding):
+				return (torch.arange(16) % module.num_embeddings).repeat(batch_size, 1)
+			if hasattr(module, "in_features") or hasattr(module, "in_channels"):
+				break
+	except Exception:
+		pass
+
 	shape = list(_get_model_input_shape(model))
 	shape[0] = batch_size # Override batch size based on hardware profile
 	
 	try:
 		# Create zeros of the detected shape
-		return torch.zeros(*shape)
+		inputs = torch.zeros(*shape)
 	except Exception:
-		return torch.zeros(batch_size, 16)
+		inputs = torch.zeros(batch_size, 16)
+	try:
+		return inputs.to(next(p.dtype for p in model.parameters() if p.is_floating_point()))
+	except Exception:
+		return inputs
 
 
 def _run_micro_benchmark(model: Any, profile: dict[str, Any]) -> tuple[tuple[float, float], float, str]:
@@ -132,15 +129,9 @@ def _run_micro_benchmark(model: Any, profile: dict[str, Any]) -> tuple[tuple[flo
 		elif hasattr(getattr(torch, "backends", None), "mps") and getattr(torch.backends, "mps").is_available():
 			device_name = "mps"
 
-	# MPS does not support mixed-dtype matmul (FP32 input vs FP16 model).
-	# Fall back to CPU for FP16 models on Apple Silicon to avoid a fatal assertion.
-	if device_name == "mps":
-		try:
-			first_param = next(model.parameters())
-			if first_param.dtype == torch.float16:
-				device_name = "cpu"
-		except StopIteration:
-			pass
+	# PyTorch's dynamic quantized kernels only run on the CPU.
+	if device_name != "cpu" and any(is_quantized(module) for module in model.modules()):
+		device_name = "cpu"
 
 	device = torch.device(device_name)
 
@@ -182,17 +173,10 @@ def _run_micro_benchmark(model: Any, profile: dict[str, Any]) -> tuple[tuple[flo
 		max_duration = 1.0  # 1.0 second fixed duration threshold
 		
 		while True:
-			if is_cuda:
-				try: torch.cuda.synchronize(device)
-				except Exception: pass
-				
+			synchronize(device)
 			start = time.perf_counter()
 			model(input_tensor)
-			
-			if is_cuda:
-				try: torch.cuda.synchronize(device)
-				except Exception: pass
-				
+			synchronize(device)
 			durations.append((time.perf_counter() - start) * 1000.0)
 
 			if time.perf_counter() - start_benchmark >= max_duration:
@@ -337,6 +321,8 @@ def estimate_performance(model: Any, profile: dict[str, Any]) -> PerformanceEsti
 		if is_llm:
 			logger.info("LLM detected. Running real-world inference benchmark (tokens/sec).")
 			llm_metrics, benchmark_memory_mb, benchmark_confidence = run_llm_benchmark(model, profile)
+			if not llm_metrics["prefill_latency_ms"]:
+				raise RuntimeError("the model did not complete a forward pass")
 			# Map LLM metrics to contract
 			latency_range = (llm_metrics["prefill_latency_ms"], llm_metrics["prefill_latency_ms"])
 			memory_mb = max(static_memory_mb, benchmark_memory_mb)

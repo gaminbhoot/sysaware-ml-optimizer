@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import concurrent.futures
-import json
 from typing import Any, Generator
 
 from .contracts import GoalType, PerformanceEstimate
@@ -80,39 +78,37 @@ def autotune_generator(model: Any, profile: dict[str, Any], goal: str, blacklist
 		"metadata": baseline_metadata
 	}
 
-	# 2. Evaluate specialized candidates in parallel
+	# 2. Evaluate candidates one at a time: concurrent runs would compete for the hardware being measured
 	modes = [m for m in ["int8", "fp16"] if m not in blacklist]
 	if blacklist:
 		logger.info(f"Skipping blacklisted modes: {', '.join([m for m in ['int8', 'fp16'] if m in blacklist])}")
-	
-	if modes:
-		yield {"status": "evaluating_parallel", "candidates": modes, "message": f"Evaluating {', '.join(modes)} in parallel..."}
-		
-		with concurrent.futures.ThreadPoolExecutor(max_workers=len(modes)) as executor:
-			future_to_mode = {executor.submit(_evaluate_candidate, model, profile, mode): mode for mode in modes}
-			for future in concurrent.futures.as_completed(future_to_mode):
-				mode = future_to_mode[future]
-				try:
-					c_model, c_metadata, c_result = future.result()
-					candidate = {
-						"name": mode,
-						"mode": mode,
-						"model": c_model,
-						"metadata": c_metadata,
-						"result": c_result,
-					}
-					candidates_results.append(candidate)
-					yield {
-						"status": "candidate_complete", 
-						"candidate": mode, 
-						"result": c_result,
-						"metadata": c_metadata
-					}
-				except Exception as exc:
-					logger.error("Candidate %s failed during autotuning: %s", mode, exc)
-					yield {"status": "candidate_failed", "candidate": mode, "error": str(exc)}
-	else:
-		logger.info("No candidates to evaluate in parallel.")
+
+	for mode in modes:
+		yield {"status": "evaluating", "candidate": mode, "message": f"Evaluating {mode}..."}
+		try:
+			c_model, c_metadata, c_result = _evaluate_candidate(model, profile, mode)
+		except Exception as exc:
+			logger.error("Candidate %s failed during autotuning: %s", mode, exc)
+			yield {"status": "candidate_failed", "candidate": mode, "error": str(exc)}
+			continue
+		yield {
+			"status": "candidate_complete",
+			"candidate": mode,
+			"result": c_result,
+			"metadata": c_metadata
+		}
+		if not c_metadata.get("applied"):
+			logger.info("Candidate %s was not applied and will not be scored.", mode)
+		elif c_result.get("method") == "static" and baseline_result.get("method") != "static":
+			logger.warning("Candidate %s could not be benchmarked and will not be scored.", mode)
+		else:
+			candidates_results.append({
+				"name": mode,
+				"mode": mode,
+				"model": c_model,
+				"metadata": c_metadata,
+				"result": c_result,
+			})
 
 	yield {"status": "scoring", "message": "Scoring candidates..."}
 	scored_candidates = []
