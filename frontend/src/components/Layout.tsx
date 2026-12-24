@@ -1,12 +1,18 @@
-import { useEffect } from 'react';
-import { useLocation, useNavigate, useOutlet } from 'react-router-dom';
+import { Suspense, useEffect } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { UNAUTHORIZED_EVENT } from '../lib/api';
 import { Sidebar } from './Sidebar';
-import { AnimatePresence, motion } from 'framer-motion';
+import { Skeleton, SkeletonList } from './ui/Skeleton';
+
+const PageSkeleton = () => (
+  <div className="pt-10 md:pt-14 px-6 md:px-12 max-w-[1600px] mx-auto w-full">
+    <Skeleton className="h-12 w-56 mb-12" />
+    <SkeletonList label="Loading page" count={6} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6" itemClassName="h-40 rounded-3xl" />
+  </div>
+);
 
 export const Layout = () => {
   const location = useLocation();
-  const outlet = useOutlet();
   const navigate = useNavigate();
   const isHome = location.pathname === '/';
 
@@ -28,18 +34,9 @@ export const Layout = () => {
       <Sidebar />
 
       <main className={isHome ? "flex-1 w-full relative z-10" : "flex-1 w-full md:pl-24 pb-20 md:pb-0 relative z-10"}>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full will-change-[opacity,transform]"
-          >
-            {outlet}
-          </motion.div>
-        </AnimatePresence>
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { RefreshCw } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { cn } from '../lib/utils';
 import { SystemStatsList } from '../components/SystemStatsList';
+import { SkeletonList } from '../components/ui/Skeleton';
 import { api } from '../lib/api';
 
 export const Profiler = () => {
   const { systemProfile, setSystemProfile } = useStore();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!systemProfile);
 
   const runProfiler = async () => {
     setLoading(true);
@@ -30,17 +30,12 @@ export const Profiler = () => {
   return (
     <div className="pt-10 pb-24 px-6 md:pt-14 md:pb-12 md:px-12 max-w-[1600px] mx-auto w-full h-full flex flex-col">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 md:mb-16 gap-6">
-        <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="flex-1"
-        >
+        <div className="flex-1">
            <h1 className="text-4xl md:text-5xl font-light tracking-tighter mb-2">
              System <span className="text-white/20 italic">Profiler</span>
            </h1>
-           <p className="text-luxury-subheading mt-2 md:mt-4 text-white/40 !text-sm md:!text-base">Hardware telemetry & resource mapping</p>
-        </motion.div>
+           <p className="text-luxury-subheading mt-2 md:mt-4 text-white/40 !text-sm md:!text-base">Hardware of the computer running SysAware</p>
+        </div>
 
         <button
           onClick={runProfiler}
@@ -69,12 +64,16 @@ export const Profiler = () => {
                <h3 className="text-luxury-subheading !text-lg !font-bold tracking-tight">Capabilities</h3>
             </div>
             
+            {loading && !systemProfile ? (
+              <SkeletonList label="Checking capabilities" count={4} className="space-y-4 mb-8" itemClassName="h-10" />
+            ) : (
             <div className="space-y-4 mb-8">
               <CapabilityItem label="ML Acceleration" active={!!systemProfile?.gpu_available} />
               <CapabilityItem label="High Bandwidth Memory" active={!!systemProfile?.ram_gb && systemProfile.ram_gb > 16} />
               <CapabilityItem label="Dedicated Graphics" active={!!systemProfile?.dgpu_name && systemProfile.dgpu_name !== 'None'} />
               <CapabilityItem label="Neural Engine" active={!!systemProfile?.npu_available} />
             </div>
+            )}
 
             <p className="text-sm text-white/40 leading-relaxed font-medium italic">
               "The system profile determines the optimal weight loading strategy and kernel selection during the optimization phase."
@@ -88,7 +87,7 @@ export const Profiler = () => {
 
 const CapabilityItem = ({ label, active }: { label: string, active: boolean }) => (
   <div className="flex justify-between items-center py-3 border-b border-white/5 last:border-0">
-    <span className={cn("text-xs font-medium transition-colors", active ? "text-white" : "text-white/20")}>{label}</span>
+    <span className={cn("text-xs font-medium", active ? "text-white" : "text-white/20")}>{label}</span>
     <span className={cn(
       "text-[9px] font-bold px-2 py-0.5 rounded-full",
       active ? "text-emerald bg-emerald/10" : "text-white/10 bg-white/5"

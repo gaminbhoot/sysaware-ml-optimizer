@@ -1,6 +1,6 @@
-import { motion } from 'framer-motion';
-import { RefreshCcw, Cpu } from 'lucide-react';
+import { Cpu } from 'lucide-react';
 import { ModelCard } from './ModelCard';
+import { SkeletonList } from '../ui/Skeleton';
 
 interface HardwareRecommendationsPanelProps {
   systemProfile: any;
@@ -54,20 +54,14 @@ export const HardwareRecommendationsPanel = ({
   const recs = getHFRecommendations();
 
   return (
-    <motion.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-    >
+    <div>
       <div className="px-4 sm:px-6 md:px-8 pb-8 flex flex-col gap-8 border-t border-white/5 pt-8">
         {!systemProfile || loadingRecommendations ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-4">
-            <RefreshCcw size={24} className="text-white/10 animate-spin" />
-            <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/20">
-              {!systemProfile ? "Analyzing hardware constraints..." : "Fetching live recommendations..."}
-            </p>
-          </div>
+          <SkeletonList
+            label={systemProfile ? 'Loading recommendations' : 'Checking this computer'}
+            className="flex flex-col gap-4"
+            itemClassName="h-28 rounded-2xl"
+          />
         ) : (
           <div className="flex flex-col gap-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -106,8 +100,8 @@ export const HardwareRecommendationsPanel = ({
                     <div className="h-[1px] flex-1 bg-emerald/20" />
                   </div>
                   <div className="grid grid-cols-1 gap-4">
-                    {recs.optimal.map((model, idx) => (
-                      <ModelCard key={model.repo_id} model={model} idx={idx} systemProfile={systemProfile} />
+                    {recs.optimal.map((model) => (
+                      <ModelCard key={model.repo_id} model={model} systemProfile={systemProfile} />
                     ))}
                   </div>
                 </div>
@@ -122,8 +116,8 @@ export const HardwareRecommendationsPanel = ({
                     <div className="h-[1px] flex-1 bg-yellow-500/20" />
                   </div>
                   <div className="grid grid-cols-1 gap-4">
-                    {recs.tight.map((model, idx) => (
-                      <ModelCard key={model.repo_id} model={model} idx={idx} systemProfile={systemProfile} />
+                    {recs.tight.map((model) => (
+                      <ModelCard key={model.repo_id} model={model} systemProfile={systemProfile} />
                     ))}
                   </div>
                 </div>
@@ -138,8 +132,8 @@ export const HardwareRecommendationsPanel = ({
                     <div className="h-[1px] flex-1 bg-red-500/20" />
                   </div>
                   <div className="grid grid-cols-1 gap-4">
-                    {recs.heavy.map((model, idx) => (
-                      <ModelCard key={model.repo_id} model={model} idx={idx} systemProfile={systemProfile} />
+                    {recs.heavy.map((model) => (
+                      <ModelCard key={model.repo_id} model={model} systemProfile={systemProfile} />
                     ))}
                   </div>
                 </div>
@@ -148,6 +142,6 @@ export const HardwareRecommendationsPanel = ({
           </div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 };

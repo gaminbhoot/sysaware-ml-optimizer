@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { Zap, Cpu } from 'lucide-react';
 import { cn, getHardwareLabel } from '../lib/utils';
 import type { SystemProfile } from '../types';
@@ -87,10 +86,8 @@ export const FleetChart = ({ data }: FleetChartProps) => {
                 {/* Track */}
                 <div className="h-4 bg-white/5 rounded-full overflow-hidden relative">
                   {/* Progress Bar */}
-                  <motion.div 
-                    initial={{ width: 0 }}
-                    animate={{ width: `${ratio * 100}%` }}
-                    transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+                  <div
+                    style={{ width: `${ratio * 100}%` }}
                     className={cn(
                       "h-full rounded-full relative",
                       isWinner 
@@ -98,16 +95,7 @@ export const FleetChart = ({ data }: FleetChartProps) => {
                         : "bg-white/20"
                     )}
                   >
-                    {/* Glow effect for winner */}
-                    {isWinner && (
-                        <motion.div 
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: [0.3, 0.6, 0.3] }}
-                            transition={{ duration: 3, repeat: Infinity }}
-                            className="absolute inset-0 bg-white/20"
-                        />
-                    )}
-                  </motion.div>
+                  </div>
                 </div>
 
                 {/* Grid line markings */}

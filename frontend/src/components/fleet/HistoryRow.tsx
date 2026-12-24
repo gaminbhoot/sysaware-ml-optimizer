@@ -10,10 +10,10 @@ interface HistoryRowProps {
 }
 
 export const HistoryRow = memo(({ record }: HistoryRowProps) => (
-  <Card className="px-6 md:px-8 py-5 md:py-6 flex flex-col xl:flex-row items-start xl:items-center justify-between group hover:bg-white/[0.04] transition-all gap-6 xl:gap-8 border-transparent">
+  <Card className="px-6 md:px-8 py-5 md:py-6 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-6 xl:gap-8 border-transparent">
     <div className="flex items-center gap-4 md:gap-6 flex-1 w-full min-w-0">
-      <div className="w-12 h-12 rounded-2xl bg-white/[0.03] flex items-center justify-center shrink-0 transition-colors">
-        <History size={20} className="text-silver/20 group-hover:text-silver/40 transition-colors" />
+      <div className="w-12 h-12 rounded-2xl bg-white/[0.03] flex items-center justify-center shrink-0">
+        <History size={20} className="text-silver/20" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3">

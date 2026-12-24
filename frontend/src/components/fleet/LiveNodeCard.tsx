@@ -1,6 +1,5 @@
 import { memo } from 'react';
 import { Trash2 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import type { NodeData } from '../../hooks/useFleetStream';
@@ -14,7 +13,7 @@ export const LiveNodeCard = memo(({ node, onDelete }: LiveNodeCardProps) => {
   const isServer = node.machine_id.includes('local_server');
 
   return (
-    <Card className="group hover:bg-white/[0.04] transition-all relative overflow-hidden p-6 md:p-8 border-transparent">
+    <Card className="group relative overflow-hidden p-6 md:p-8 border-transparent">
       <div className="flex justify-between items-start mb-6">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -32,7 +31,7 @@ export const LiveNodeCard = memo(({ node, onDelete }: LiveNodeCardProps) => {
         <button
           onClick={onDelete}
           aria-label={`Remove node ${node.machine_id}`}
-          className="p-2.5 rounded-xl text-silver/20 hover:text-rose-500 hover:bg-rose-500/10 transition-all md:opacity-0 md:group-hover:opacity-100 shrink-0"
+          className="p-2.5 rounded-xl text-silver/20 hover:text-rose-500 hover:bg-rose-500/10 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 shrink-0"
         >
           <Trash2 size={16} />
         </button>
@@ -45,16 +44,6 @@ export const LiveNodeCard = memo(({ node, onDelete }: LiveNodeCardProps) => {
             {new Date(node.last_seen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
           </span>
         </div>
-      </div>
-
-      {/* Subtle Progress Bar */}
-      <div className="absolute bottom-0 left-0 h-[2px] bg-emerald/20 w-full overflow-hidden">
-        <motion.div
-          className="h-full bg-emerald shadow-[0_0_8px_#10B981]"
-          initial={{ x: '-100%' }}
-          animate={{ x: '100%' }}
-          transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
-        />
       </div>
     </Card>
   );

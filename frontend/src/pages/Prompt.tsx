@@ -296,18 +296,13 @@ export const Prompts = () => {
               </div>
             </div>
 
-            <motion.button 
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => setIsChatOpen(!isChatOpen)}
-              className={cn(
-                "flex items-center gap-3 px-8 py-4 rounded-2xl border transition-all duration-500 shadow-2xl z-20",
-                isChatOpen ? "bg-white text-black border-white" : "bg-white/5 text-white border-white/10 hover:bg-white/10 backdrop-blur-xl"
-              )}
+            <button
+              onClick={() => setIsChatOpen(true)}
+              className="flex items-center gap-3 px-5 sm:px-8 py-4 rounded-2xl border bg-white/5 text-white border-white/10 hover:bg-white/10 shrink-0"
             >
-              <MessageCircle size={16} className={cn("transition-transform duration-500", isChatOpen && "rotate-180")} />
-              <span className="text-xs font-mono uppercase tracking-[0.2em]">{isChatOpen ? 'Close Chat' : 'Open Chat'}</span>
-            </motion.button>
+              <MessageCircle size={16} />
+              <span className="text-xs font-mono uppercase tracking-[0.2em]">Open Chat</span>
+            </button>
           </div>
         </div>
       )}

@@ -1,4 +1,3 @@
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Database, Search, Cpu, HardDrive, Activity, Stethoscope
 } from 'lucide-react';
@@ -62,10 +61,7 @@ export const ModelAnalysis = () => {
 
       <div className="relative z-10 pt-10 pb-24 md:pt-14 md:pb-12 px-6 md:px-12 max-w-[1600px] mx-auto w-full flex flex-col gap-8 md:gap-12">
         {/* Header Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
+        <div
           className="flex flex-col md:flex-row md:items-end justify-between gap-6"
         >
           <div>
@@ -97,7 +93,7 @@ export const ModelAnalysis = () => {
               </button>
             ))}
           </div>
-        </motion.div>
+        </div>
 
         {/* Analytics Overview */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
@@ -106,34 +102,24 @@ export const ModelAnalysis = () => {
             value={modelAnalysis?.model_name || "No Model Loaded"} 
             icon={Database} 
             color={modelAnalysis ? "text-emerald" : "text-white/40 font-light"}
-            delay={0.1}
           />
           <StatsCard 
             label="Parameters" 
             value={modelAnalysis?.num_params ? `${(modelAnalysis.num_params / 1e9).toFixed(1)}B` : "—"} 
             icon={Cpu}
-            delay={0.2}
           />
           <StatsCard 
             label="Disk Footprint" 
             value={modelAnalysis?.size_mb ? `${modelAnalysis.size_mb.toFixed(0)} MB` : "—"} 
             icon={HardDrive}
-            delay={0.3}
           />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Main Content Area */}
           <div className="lg:col-span-8 flex flex-col gap-8">
-            <AnimatePresence mode="wait">
               {hubTab === 'inspect' && (
-                <motion.div
-                  key="inspect"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  className="flex flex-col gap-6"
-                >
+                <div className="flex flex-col gap-6">
                   <InspectTab
                     modelAnalysis={modelAnalysis}
                     modelPath={modelPath}
@@ -160,34 +146,22 @@ export const ModelAnalysis = () => {
                     handleModelClick={handleModelClick}
                     fetchClientModels={fetchClientModels}
                   />
-                </motion.div>
+                </div>
               )}
 
               {hubTab === 'diagnose' && (
-                <motion.div
-                  key="diagnose"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  className="flex flex-col gap-8"
-                >
+                <div className="flex flex-col gap-8">
                   <DiagnoseTab
                     modelAnalysis={modelAnalysis}
                     isDiagnosing={isDiagnosing}
                     diagnosticFindings={diagnosticFindings}
                     runDiagnostics={runDiagnostics}
                   />
-                </motion.div>
+                </div>
               )}
 
               {hubTab === 'tune' && (
-                <motion.div
-                  key="tune"
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  className="flex flex-col gap-8"
-                >
+                <div className="flex flex-col gap-8">
                   <TuneTab
                     modelAnalysis={modelAnalysis}
                     isRuntimeTuning={isRuntimeTuning}
@@ -195,18 +169,12 @@ export const ModelAnalysis = () => {
                     runtimeSamples={runtimeSamples}
                     runRuntimeTuner={runRuntimeTuner}
                   />
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
           </div>
 
           {/* Sidebar Area */}
-          <motion.div 
-            className="lg:col-span-4 flex flex-col gap-8"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 1, delay: 0.4 }}
-          >
+          <div className="lg:col-span-4 flex flex-col gap-8">
             <HubSidebarPanels
               modelAnalysis={modelAnalysis}
               modelPath={modelPath}
@@ -215,7 +183,7 @@ export const ModelAnalysis = () => {
               unsafeLoad={unsafeLoad}
               setUnsafeLoad={setUnsafeLoad}
             />
-          </motion.div>
+          </div>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { useRef, useEffect } from 'react';
-import { Sidebar, Settings, Trash2, Sparkles, MessageCircle, Bot } from 'lucide-react';
+import { Sidebar, Settings, Trash2, WandSparkles, X, Bot } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { TypingIndicator } from './TypingIndicator';
+import { TextSkeleton } from './ui/Skeleton';
 import { MessageBubble } from './chat/MessageBubble';
 import { ChatInputArea } from './chat/ChatInputArea';
 import { useStore } from '../context/StoreContext';
@@ -175,12 +175,13 @@ export const ChatWorkspace = ({
                 className={cn(
                   "w-8 h-8 rounded-full flex items-center justify-center transition-all",
                   isLabSidebarOpen
-                    ? "bg-white text-black"
+                    ? "bg-emerald/15 text-emerald ring-1 ring-emerald/30"
                     : "bg-white/[0.06] text-white/60 hover:bg-white/[0.10] hover:text-white"
                 )}
-                title="Toggle Prompt Enhancer"
+                title="Prompt enhancer"
+                aria-pressed={isLabSidebarOpen}
               >
-                <Sparkles size={14} />
+                <WandSparkles size={16} />
               </button>
             </>
           )}
@@ -189,7 +190,7 @@ export const ChatWorkspace = ({
             className="flex w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.10] items-center justify-center text-white/50 hover:text-white transition-all"
             title="Close Chat"
           >
-            <MessageCircle size={14} className="rotate-180" />
+            <X size={16} />
           </button>
         </div>
       </div>
@@ -227,6 +228,7 @@ export const ChatWorkspace = ({
                   handleRegenerate={handleRegenerate}
                   addNotification={addNotification}
                   chatHistory={chatHistory}
+                  isPending={isTyping && i === chatHistory.length - 1}
                 />
               );
             })}
@@ -236,7 +238,7 @@ export const ChatWorkspace = ({
                   <Bot size={16} />
                 </div>
                 <div className="bg-transparent p-4 px-1 rounded-none border-0 text-sm w-full">
-                  <TypingIndicator />
+                  <TextSkeleton label="Waiting for the reply" />
                 </div>
               </div>
             )}

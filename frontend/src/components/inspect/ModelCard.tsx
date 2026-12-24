@@ -1,19 +1,14 @@
-import { motion } from 'framer-motion';
 import { ExternalLink } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 interface ModelCardProps {
   model: any;
-  idx: number;
   systemProfile: any;
 }
 
-export const ModelCard = ({ model, idx, systemProfile }: ModelCardProps) => (
-  <motion.div 
-    initial={{ opacity: 0, y: 15 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.5, delay: idx * 0.05 }}
-    className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 hover:bg-white/[0.04] hover:border-white/10 transition-all group"
+export const ModelCard = ({ model, systemProfile }: ModelCardProps) => (
+  <div
+    className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 sm:p-5 flex flex-col gap-4"
   >
     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
       <div className="flex-1 min-w-0">
@@ -35,7 +30,7 @@ export const ModelCard = ({ model, idx, systemProfile }: ModelCardProps) => (
         href={model.link}
         target="_blank"
         rel="noopener noreferrer"
-        className="px-5 py-3 rounded-xl bg-white/5 border border-white/8 text-white font-mono text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all duration-300 flex items-center gap-2.5"
+        className="px-5 py-3 rounded-xl bg-white/5 border border-white/8 text-white font-mono text-[10px] uppercase tracking-widest hover:bg-white/10 flex items-center gap-2.5"
       >
         <ExternalLink size={12} /> View on HF
       </a>
@@ -44,17 +39,15 @@ export const ModelCard = ({ model, idx, systemProfile }: ModelCardProps) => (
     <div className="flex items-center gap-3">
       <span className="text-[9px] font-mono text-white/20 uppercase tracking-widest shrink-0">RAM</span>
       <div className="flex-1 h-1 bg-white/5 rounded-full overflow-hidden">
-        <motion.div 
+        <div
           className={cn(
             "h-full rounded-full",
             model.status === 'perfect' ? 'bg-emerald/60' : model.status === 'caution' ? 'bg-yellow-400/60' : 'bg-red-400/40'
           )}
-          initial={{ width: "0%" }}
-          animate={{ width: `${Math.max(Math.min((model.ramNeeded / (parseFloat(systemProfile?.ram_gb) || 8)) * 100, 100), 5)}%` }}
-          transition={{ duration: 1, delay: 0.3 + idx * 0.06 }}
+          style={{ width: `${Math.max(Math.min((model.ramNeeded / (parseFloat(systemProfile?.ram_gb) || 8)) * 100, 100), 5)}%` }}
         />
       </div>
       <span className="text-[9px] font-mono text-white/25 text-right shrink-0">{model.ramNeeded} GB needed</span>
     </div>
-  </motion.div>
+  </div>
 );

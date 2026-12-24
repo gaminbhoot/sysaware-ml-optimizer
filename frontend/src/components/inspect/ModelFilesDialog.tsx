@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { File, FolderOpen } from 'lucide-react';
 import { api } from '../../lib/api';
+import { SkeletonList } from '../ui/Skeleton';
 import { Modal } from '../ui/Modal';
 
 export function ModelFilesDialog({ onSelect }: { onSelect: (path: string) => void }) {
@@ -44,7 +45,7 @@ export function ModelFilesDialog({ onSelect }: { onSelect: (path: string) => voi
             <p className="truncate text-white/60" title={directory}>{directory}</p>
           </div>
         )}
-        {loading && <p role="status">Loading model files…</p>}
+        {loading && <SkeletonList label="Loading model files" count={4} className="space-y-2 mb-2" itemClassName="h-9" />}
         {error && <p role="alert" className="text-rose-300">{error}</p>}
         {listing && (
           <>

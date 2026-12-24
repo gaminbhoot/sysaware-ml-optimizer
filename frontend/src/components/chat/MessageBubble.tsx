@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '../../lib/utils';
 import { ThinkingBlock } from './ThinkingBlock';
+import { TextSkeleton } from '../ui/Skeleton';
 import type { Message } from '../../types';
 
 interface MessageBubbleProps {
@@ -23,6 +24,7 @@ interface MessageBubbleProps {
   handleRegenerate: (idx: number) => void;
   addNotification: (n: any) => void;
   chatHistory: Message[];
+  isPending: boolean;
 }
 
 export const MessageBubble = ({
@@ -37,7 +39,8 @@ export const MessageBubble = ({
   handleEditMessageSubmit,
   handleRegenerate,
   addNotification,
-  chatHistory
+  chatHistory,
+  isPending
 }: MessageBubbleProps) => {
   return (
     <motion.div
@@ -194,14 +197,7 @@ export const MessageBubble = ({
                   {parsed.content}
                 </ReactMarkdown>
               </div>
-            ) : (
-              // Render Typing indicator if empty content
-              <div className="flex gap-1.5 py-1 items-center">
-                <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1 }} className="w-1.5 h-1.5 rounded-full bg-emerald/60 animate-pulse" />
-                <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1.5 h-1.5 rounded-full bg-emerald/60 animate-pulse" />
-                <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1.5 h-1.5 rounded-full bg-emerald/60 animate-pulse" />
-              </div>
-            )}
+            ) : isPending && <TextSkeleton label="Waiting for the reply" />}
           </>
         )}
       </div>
