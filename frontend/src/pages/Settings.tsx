@@ -112,7 +112,7 @@ export const Settings = () => {
         <Card>
           <h2 className="text-lg text-white mb-2 flex items-center gap-2"><KeyRound size={18} className="text-muted" /> Access key</h2>
           <p className="text-sm text-muted mb-6">
-            Works like a password for this server. You need it when you connect from another device, not on the computer running SysAware. It is forgotten when you close this tab.
+            Works like a password for this server. You need it on every device, including this one, once the server is open to your network. It is forgotten when you close this tab.
           </p>
           <form onSubmit={saveKey} className="flex flex-col sm:flex-row gap-3 mb-4">
             <input type="password" aria-label="Access key" autoComplete="off" className={INPUT} value={key} onChange={event => setKey(event.target.value)} placeholder="SYSAWARE_API_KEY from the server" />
