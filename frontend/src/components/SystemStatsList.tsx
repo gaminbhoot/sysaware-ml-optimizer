@@ -1,7 +1,7 @@
 import { Activity, Cpu, Monitor, HardDrive, Zap } from 'lucide-react';
 import { SkeletonList } from './ui/Skeleton';
 
-const StatCard = ({ label, value, icon: Icon }: { label: string, value: string | number, icon: any }) => {
+export const StatCard = ({ label, value, icon: Icon }: { label: string, value: string | number, icon: any }) => {
   const getValueFontSize = (val: string | number) => {
     if (typeof val !== 'string') return 'text-xl md:text-3xl';
     if (val.length > 30) return 'text-base md:text-lg leading-snug';

@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-
-function deviceName(): string {
-  const agent = navigator.userAgent;
-  return ['iPhone', 'iPad', 'Android', 'Windows', 'Macintosh', 'Linux'].find(name => agent.includes(name))?.replace('Macintosh', 'Mac') ?? 'Device';
-}
+import { deviceName } from '../lib/deviceScan';
 
 /** Opened by scanning the QR code from Settings. The one-time code is after the "#". */
 export const Pair = () => {
