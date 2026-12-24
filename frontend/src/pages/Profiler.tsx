@@ -34,7 +34,7 @@ export const Profiler = () => {
            <h1 className="text-4xl md:text-5xl font-light tracking-tighter mb-2">
              System <span className="text-white/20 italic">Profiler</span>
            </h1>
-           <p className="text-luxury-subheading mt-2 md:mt-4 text-white/40 !text-sm md:!text-base">Hardware telemetry & resource mapping</p>
+           <p className="text-luxury-subheading mt-2 md:mt-4 text-white/40 !text-sm md:!text-base">Hardware of the computer running SysAware</p>
         </div>
 
         <button
