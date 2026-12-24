@@ -39,8 +39,8 @@ export const FleetChart = ({ data }: FleetChartProps) => {
   const maxFleetSpeed = Math.max(...sortedStats.map(s => s.speed), 1);
 
   return (
-    <div className="glass-card p-10 border-white/[0.05] overflow-hidden">
-      <div className="flex items-center justify-between mb-12">
+    <div className="glass-card p-5 sm:p-8 md:p-10 border-white/[0.05] overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-12">
         <div>
           <h3 className="text-2xl text-white font-medium mb-1">Fleet Performance Benchmark</h3>
           <p className="text-sm text-white/40">Real-world decode throughput (Tokens/Sec) across diverse hardware profiles.</p>
@@ -63,7 +63,7 @@ export const FleetChart = ({ data }: FleetChartProps) => {
 
             return (
               <div key={stat.hardware} className="relative">
-                <div className="flex justify-between items-end mb-3">
+                <div className="flex flex-wrap justify-between items-end gap-2 mb-3">
                   <div className="flex items-center gap-3">
                     <div className={cn(
                         "w-8 h-8 rounded-lg flex items-center justify-center",

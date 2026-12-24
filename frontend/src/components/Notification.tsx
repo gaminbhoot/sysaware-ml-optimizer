@@ -30,14 +30,14 @@ const NotificationItem = ({ notification }: { notification: NotificationType }) 
       exit={{ opacity: 0, x: 20, scale: 0.95 }}
       transition={{ type: 'spring', stiffness: 300, damping: 25 }}
       className={cn(
-        'glass-card pointer-events-auto flex items-start gap-4 p-4 min-w-[320px] max-w-md border backdrop-blur-md',
+        'glass-card pointer-events-auto flex items-start gap-4 p-4 w-full max-w-md border backdrop-blur-md',
         colors[notification.type]
       )}
     >
       <div className="mt-0.5">
         <Icon size={20} />
       </div>
-      <div className="flex-1">
+      <div className="flex-1 min-w-0 break-words">
         {notification.title && (
           <h4 className="font-bold text-sm mb-1">{notification.title}</h4>
         )}
@@ -57,7 +57,7 @@ export const NotificationContainer = () => {
   const { notifications } = useNotification();
 
   return (
-    <div className="fixed bottom-8 right-8 z-[100] flex flex-col gap-3 pointer-events-none">
+    <div className="fixed inset-x-4 bottom-24 md:bottom-8 md:left-auto md:right-8 md:w-[28rem] z-[100] flex flex-col items-end gap-3 pointer-events-none">
       <AnimatePresence>
         {notifications.map((notification) => (
           <NotificationItem key={notification.id} notification={notification} />

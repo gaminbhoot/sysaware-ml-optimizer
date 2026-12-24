@@ -400,6 +400,7 @@ export const Prompts = () => {
                 >
                   <PromptLab
                     isSidebar={true}
+                    onClose={() => setIsLabSidebarOpen(false)}
                     labInput={labInput}
                     setLabInput={changeLabInput}
                     labIntent={labIntent}

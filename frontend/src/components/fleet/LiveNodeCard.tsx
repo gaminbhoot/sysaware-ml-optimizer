@@ -17,13 +17,13 @@ export const LiveNodeCard = memo(({ node, onDelete }: LiveNodeCardProps) => {
     <Card className="group hover:bg-white/[0.04] transition-all relative overflow-hidden p-6 md:p-8 border-transparent">
       <div className="flex justify-between items-start mb-6">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             {isServer && <Badge variant="success">CORE SERVER</Badge>}
             <Badge variant={node.status === 'active' || node.status === 'benchmarking' ? 'success' : 'neutral'}>
               {node.status}
             </Badge>
           </div>
-          <h4 className="text-lg md:text-xl text-white font-medium truncate pr-4">{node.machine_id.split('_')[0]}</h4>
+          <h4 className="text-lg md:text-xl text-white font-medium break-words pr-4">{node.machine_id.split('_')[0]}</h4>
           <p className="text-xs text-muted mt-1 truncate">
             {node.hardware_profile.cpu || node.hardware_profile.cpu_name ||
               (node.hardware_profile.cpu_cores ? `${node.hardware_profile.cpu_cores} CPU cores` : 'Awaiting hardware profile')}

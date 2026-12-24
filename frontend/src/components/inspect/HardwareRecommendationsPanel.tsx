@@ -60,7 +60,7 @@ export const HardwareRecommendationsPanel = ({
       exit={{ height: 0, opacity: 0 }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div className="px-8 md:px-10 pb-10 flex flex-col gap-8 border-t border-white/5 pt-8">
+      <div className="px-4 sm:px-6 md:px-8 pb-8 flex flex-col gap-8 border-t border-white/5 pt-8">
         {!systemProfile || loadingRecommendations ? (
           <div className="py-12 flex flex-col items-center justify-center gap-4">
             <RefreshCcw size={24} className="text-white/10 animate-spin" />

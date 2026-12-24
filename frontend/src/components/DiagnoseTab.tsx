@@ -45,7 +45,7 @@ export const DiagnoseTab = ({
   runDiagnostics
 }: DiagnoseTabProps) => {
   return (
-    <div className="glass-card p-10 relative overflow-hidden">
+    <div className="glass-card p-5 sm:p-8 md:p-10 relative overflow-hidden">
       {!modelAnalysis || modelAnalysis.is_external ? (
         <div className="py-20 flex flex-col items-center text-center">
           <Stethoscope size={48} className="text-white/10 mb-6" />
@@ -54,7 +54,7 @@ export const DiagnoseTab = ({
         </div>
       ) : (
         <div className="flex flex-col gap-8">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h3 className="text-2xl font-light mb-2">Model Diagnostic</h3>
               <p className="text-sm text-white/30">Inspect model weights for float32 parameters.</p>
@@ -70,7 +70,7 @@ export const DiagnoseTab = ({
           </div>
 
           {/* Results / Progress */}
-          <div className="min-h-[300px] bg-white/[0.02] border border-white/5 rounded-2xl p-8">
+          <div className="min-h-[300px] bg-white/[0.02] border border-white/5 rounded-2xl p-5 sm:p-8">
             {isDiagnosing ? (
               <div className="flex flex-col items-center justify-center h-full py-12">
                 <motion.div

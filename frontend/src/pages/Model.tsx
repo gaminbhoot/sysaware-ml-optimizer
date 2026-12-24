@@ -88,7 +88,7 @@ export const ModelAnalysis = () => {
                 key={tab.id}
                 onClick={() => setHubTab(tab.id as any)}
                 className={cn(
-                  "flex items-center gap-2 px-6 py-3 rounded-xl font-mono text-[10px] uppercase tracking-widest transition-all",
+                  "flex flex-1 items-center justify-center gap-2 px-2 sm:px-6 py-3 rounded-xl font-mono text-[10px] uppercase tracking-wide sm:tracking-widest transition-all",
                   hubTab === tab.id ? "bg-white text-black shadow-2xl" : "text-white/40 hover:text-white hover:bg-white/5"
                 )}
               >

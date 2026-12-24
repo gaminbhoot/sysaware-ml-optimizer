@@ -159,12 +159,12 @@ export const FleetView = () => {
       <FleetStatsPanel activeNodes={filteredNodes} scopedHistory={scopedHistory} isConnected={isConnected} />
 
       <div className="mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="flex gap-4 w-full sm:w-auto items-center">
-           <label className="flex items-center gap-2 px-4 py-2 bg-white/[0.03] rounded-lg text-muted text-sm flex-1 sm:flex-none">
+        <div className="flex flex-wrap gap-4 w-full sm:w-auto items-center">
+           <label className="flex items-center gap-2 px-4 py-2 bg-white/[0.03] rounded-lg text-muted text-sm min-w-0 flex-1 sm:flex-none">
              <Filter size={14} />
              <select
                aria-label="Filter by hardware"
-               className="bg-background text-white"
+               className="bg-background text-white min-w-0 w-full"
                value={hardwareFilter}
                onChange={event => setHardwareFilter(event.target.value)}
              >
