@@ -88,7 +88,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="SysAware ML Optimizer API", lifespan=lifespan)
 
-# CORS Middleware
+# Request Payload Size Limit Middleware
+app.add_middleware(
+    LimitUploadSizeMiddleware,
+    max_payload_sizes=MAX_PAYLOAD_SIZES,
+    default_max_size=DEFAULT_MAX_PAYLOAD_SIZE,
+)
+
+# Custom Security Middleware (Rate limits, auth)
+app.middleware("http")(security_middleware)
+
+# CORS is added last so it runs first: preflights carry no API key, and errors need CORS headers.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -99,16 +109,6 @@ app.add_middleware(
 )
 import logging as _logging
 _logging.getLogger("sysaware.api.app").info(f"CORS origins: {CORS_ORIGINS} regex={CORS_ALLOW_ORIGIN_REGEX}")
-
-# Request Payload Size Limit Middleware
-app.add_middleware(
-    LimitUploadSizeMiddleware,
-    max_payload_sizes=MAX_PAYLOAD_SIZES,
-    default_max_size=DEFAULT_MAX_PAYLOAD_SIZE,
-)
-
-# Custom Security Middleware (Rate limits, auth)
-app.middleware("http")(security_middleware)
 
 # Register Routers
 app.include_router(health.router)
