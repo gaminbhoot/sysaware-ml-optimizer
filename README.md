@@ -120,7 +120,7 @@ Nodes age out of Live when their heartbeats stop. See [Fleet reliability](docs/F
 #### Browser — open the Fleet dashboard
 
 * **LAN:** `http://<SERVER-LAN-IP>:8000/fleet` — FastAPI serves the built frontend (`frontend/dist`) on the same origin as the API. This is the supported LAN URL.
-* Use the sidebar's API key control when the server requires authentication. A regular key can read Fleet history. Removing nodes or clearing history requires the admin key.
+* Enter the API key on the Settings page when the server requires authentication. A regular key can read Fleet history. Removing nodes or clearing history requires the admin key.
 * **Local dev:** `http://localhost:5173` (Vite proxies `/api` to the hub on port 8000). Run the benchmark client with the hub's LAN address if the client is on another machine.
 
 #### CORS

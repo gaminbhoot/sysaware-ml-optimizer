@@ -1,11 +1,22 @@
-import { useLocation, useOutlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useLocation, useNavigate, useOutlet } from 'react-router-dom';
+import { UNAUTHORIZED_EVENT } from '../lib/api';
 import { Sidebar } from './Sidebar';
 import { AnimatePresence, motion } from 'framer-motion';
 
 export const Layout = () => {
   const location = useLocation();
   const outlet = useOutlet();
+  const navigate = useNavigate();
   const isHome = location.pathname === '/';
+
+  useEffect(() => {
+    const askForKey = () => {
+      if (location.pathname !== '/settings') navigate('/settings', { state: { returnTo: location.pathname } });
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, askForKey);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, askForKey);
+  }, [location.pathname, navigate]);
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#E0E0E0] font-sans overflow-x-hidden flex flex-col md:flex-row">

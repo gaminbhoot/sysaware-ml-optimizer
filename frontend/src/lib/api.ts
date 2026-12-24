@@ -31,7 +31,8 @@ export class ApiError extends Error {
   }
 }
 
-let lastPromptedKey: string | undefined;
+export const API_KEY_STORAGE = 'sysaware_api_key';
+export const UNAUTHORIZED_EVENT = 'sysaware:unauthorized';
 
 export async function fetchApi(path: string, init?: RequestInit): Promise<Response> {
   const url = new URL(path, window.location.origin);
@@ -39,26 +40,12 @@ export async function fetchApi(path: string, init?: RequestInit): Promise<Respon
     throw new TypeError('Expected a SysAware API route on this origin.');
   }
 
-  const send = (key: string) => {
-    const headers = new Headers(init?.headers);
-    if (key) headers.set('X-API-Key', key);
-    return fetch(path, { ...init, headers, redirect: 'error' });
-  };
-
-  const key = sessionStorage.getItem('sysaware_api_key') || '';
-  const response = await send(key);
-  if (response.status !== 401 || init?.signal?.aborted) return response;
-
-  const currentKey = sessionStorage.getItem('sysaware_api_key') || '';
-  if (currentKey && currentKey !== key) return send(currentKey);
-  if (lastPromptedKey === key) return response;
-
-  lastPromptedKey = key;
-  const newKey = window.prompt('Enter your SysAware API key to continue.')?.trim();
-  if (!newKey) return response;
-  sessionStorage.setItem('sysaware_api_key', newKey);
-  lastPromptedKey = newKey;
-  return send(newKey);
+  const headers = new Headers(init?.headers);
+  const key = sessionStorage.getItem(API_KEY_STORAGE);
+  if (key) headers.set('X-API-Key', key);
+  const response = await fetch(path, { ...init, headers, redirect: 'error' });
+  if (response.status === 401 && !init?.signal?.aborted) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  return response;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {

@@ -1,4 +1,5 @@
 import { useState, useCallback, memo } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { History, LayoutGrid, List, Trash2, Activity, Filter, RefreshCcw, BarChart2, ChevronDown, Calendar } from 'lucide-react';
 import { cn, getHardwareLabel } from '../lib/utils';
@@ -8,7 +9,6 @@ import { ConfirmationModal } from '../components/ui/ConfirmationModal';
 
 import { useFleetStream } from '../hooks/useFleetStream';
 import { FleetStatsPanel } from '../components/fleet/FleetStatsPanel';
-import { CLICommandLauncher } from '../components/fleet/CLICommandLauncher';
 import { LiveNodeCard } from '../components/fleet/LiveNodeCard';
 import { HistoryRow } from '../components/fleet/HistoryRow';
 import type { SystemProfile } from '../types';
@@ -24,7 +24,6 @@ interface ConfirmConfig {
 
 export const FleetView = () => {
   const { addNotification } = useNotification();
-  const serverBaseUrl = `${window.location.protocol}//${window.location.host}`;
 
   const [activeTab, setActiveTab] = useState<'live' | 'history' | 'charts'>('live');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -245,9 +244,9 @@ export const FleetView = () => {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="grid grid-cols-1 lg:grid-cols-4 gap-6"
+            className="space-y-6"
           >
-            <div className={cn("grid gap-4 md:gap-6 lg:col-span-3", viewMode === 'grid' ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
+            <div className={cn("grid gap-4 md:gap-6", viewMode === 'grid' ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
               {filteredNodes.length === 0 ? (
                 <EmptyState message={hardwareFilter ? "No active nodes match this hardware." : "No active nodes detected."} />
               ) : (
@@ -257,9 +256,7 @@ export const FleetView = () => {
               )}
             </div>
             
-            <div className="col-span-1">
-              <CLICommandLauncher serverBaseUrl={serverBaseUrl} addNotification={addNotification} />
-            </div>
+            <Link to="/settings" className="inline-block text-sm text-muted hover:text-white underline">Connect another device</Link>
           </motion.div>
         ) : activeTab === 'charts' ? (
           <motion.div 
