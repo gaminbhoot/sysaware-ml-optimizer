@@ -36,6 +36,10 @@ IS_TEST = ENV.lower() == "test"
 # Host Bind Config
 SYSAWARE_BIND = os.getenv("SYSAWARE_BIND", "127.0.0.1")
 
+# Also serve https:// on its own port. Phones only allow the microphone on secure pages.
+SYSAWARE_HTTPS = os.getenv("SYSAWARE_HTTPS", "false").lower() == "true"
+HTTPS_PORT = 8443
+
 # Disable Authentication Config
 SYSAWARE_DISABLE_AUTH = os.getenv("SYSAWARE_DISABLE_AUTH", "false").lower() == "true"
 

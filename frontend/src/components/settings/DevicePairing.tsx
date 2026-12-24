@@ -53,6 +53,9 @@ export const DevicePairing = () => {
           </div>
           <div className="space-y-4 text-sm text-silver">
             <p>Scan this with the phone's camera. The phone must be on the same Wi-Fi.</p>
+            {code.url.startsWith('https:') && (
+              <p>The phone will warn that the connection is not private, because this computer made its own certificate. Check that the address is {new URL(code.url).host}, then choose Advanced and continue.</p>
+            )}
             <p>It works once and expires after {code.expires_in / 60} minutes. Anyone who scans it can use this server.</p>
             <button className={BUTTON} onClick={() => setCode(null)}>Hide code</button>
           </div>

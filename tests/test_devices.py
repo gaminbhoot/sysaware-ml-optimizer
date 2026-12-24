@@ -83,3 +83,10 @@ def test_qr_address_is_reachable_from_the_network(client, monkeypatch):
 
     monkeypatch.setattr(config, "SYSAWARE_BIND", "127.0.0.1")
     assert local.post("/api/devices/code", headers=KEY).status_code == 409
+
+
+def test_code_uses_the_secure_address_when_https_is_on(client, monkeypatch):
+    monkeypatch.setattr(discovery, "_pick_lan_ipv4", lambda: "192.168.1.38")
+    monkeypatch.setattr(config, "SYSAWARE_HTTPS", True)
+    local = TestClient(app, base_url="http://localhost:8000")
+    assert local.post("/api/devices/code", headers=KEY).json()["url"].startswith("https://192.168.1.38:8443/pair#")
