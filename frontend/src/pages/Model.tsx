@@ -96,7 +96,7 @@ export const ModelAnalysis = () => {
         </div>
 
         {/* Analytics Overview */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
           <StatsCard 
             label="Active Model" 
             value={modelAnalysis?.model_name || "No Model Loaded"} 

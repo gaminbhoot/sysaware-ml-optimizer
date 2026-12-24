@@ -128,7 +128,7 @@ export const InspectTab = ({
               <Sparkles size={24} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-xl font-light tracking-tight text-white">Hardware-Aware <span className="text-white/20 italic">Recommendations</span></h3>
+              <h3 className="text-lg font-light tracking-tight text-white [overflow-wrap:anywhere]">Hardware-Aware <span className="text-white/20 italic">Recommendations</span></h3>
               <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/30 mt-1">Curated suggestions for your system profile</p>
             </div>
           </div>

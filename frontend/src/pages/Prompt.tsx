@@ -281,7 +281,7 @@ export const Prompts = () => {
       {/* Unified Header */}
       {!isChatOpen && (
         <div className="relative z-10 pt-10 pb-4 md:pt-14 md:pb-6 px-6 md:px-12 max-w-[1800px] mx-auto w-full flex-shrink-0">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-4xl md:text-6xl font-light tracking-tighter mb-1">
                 Prompt <span className="text-white/20 italic">Engine</span>
