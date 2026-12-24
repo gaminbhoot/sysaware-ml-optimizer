@@ -1,6 +1,5 @@
 import os
 import sys
-import re
 import time
 import subprocess
 from pathlib import Path
@@ -10,7 +9,7 @@ from huggingface_hub import HfApi
 from ...core import model_analyzer as ma
 from sysaware.infrastructure import store as store
 from sysaware.infrastructure import system_profiler as sp
-from sysaware.infrastructure.clients import RuntimeConnectionError
+from sysaware.infrastructure.clients import MODEL_SIZE, RuntimeConnectionError
 from sysaware.infrastructure.clients import ollama as ollama
 from sysaware.infrastructure.clients import lmstudio as lms
 from sysaware.infrastructure.model_loader import load_model_from_path
@@ -149,13 +148,8 @@ def format_model_name(repo_id: str) -> str:
     return name.strip()
 
 def get_model_size(repo_id: str) -> str:
-    match = re.search(r'\b(\d+x)?\d+(\.\d+)?[mMbB]\b', repo_id)
-    if match:
-        return match.group(0).upper()
-    match = re.search(r'(\d+x)?\d+(\.\d+)?[mMbB]', repo_id)
-    if match:
-        return match.group(0).upper()
-    return "Unknown"
+    match = MODEL_SIZE.search(repo_id)
+    return match.group(0).upper() if match else "Unknown"
 
 def estimate_ram_needed(repo_id: str) -> int:
     size_str = get_model_size(repo_id)

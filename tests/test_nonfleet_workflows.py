@@ -83,3 +83,21 @@ def test_transcription_rejects_bad_audio_before_loading_model(monkeypatch):
     samples = pipeline.return_value.call_args.args[0]
     assert samples["sampling_rate"] == 16000
     assert len(samples["array"]) == 1600
+
+
+@pytest.mark.parametrize("name, label, params", [
+    ("mlx-community/DeepSeek-V3-4bit", "Unknown", 0),
+    ("mlx-community/Phi-4-mini-instruct-8bit", "Unknown", 0),
+    ("google/gemma-2-27b", "27B", 27_000_000_000),
+    ("mlx-community/Qwen2.5-0.5B-Instruct-4bit", "0.5B", 500_000_000),
+    ("mistralai/Mixtral-8x7B-v0.1", "8X7B", 56_000_000_000),
+    ("google/gemma-3-270m", "270M", 270_000_000),
+])
+def test_model_size_is_read_from_the_name(name, label, params):
+    from sysaware.api.services.models import get_model_size
+    from sysaware.infrastructure.clients.lmstudio import LMStudioClient
+    from sysaware.infrastructure.clients.ollama import OllamaClient
+
+    assert get_model_size(name) == label
+    assert LMStudioClient()._map_to_analysis({"key": name})["num_params"] == params
+    assert OllamaClient()._map_to_analysis({"name": name})["num_params"] == params

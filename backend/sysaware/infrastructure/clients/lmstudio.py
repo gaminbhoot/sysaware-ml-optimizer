@@ -2,7 +2,7 @@ import requests
 import json
 import re
 from typing import Optional, Dict, Any
-from . import RuntimeConnectionError
+from . import RuntimeConnectionError, params_from_name
 
 class LMStudioClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 1234):
@@ -281,13 +281,7 @@ class LMStudioClient:
         
         # Heuristic from name if missing
         if num_params == 0:
-            l_name = name.lower()
-            if '7b' in l_name: num_params = 7_000_000_000
-            elif '14b' in l_name: num_params = 14_000_000_000
-            elif '0.5b' in l_name: num_params = 500_000_000
-            elif '0.8b' in l_name: num_params = 800_000_000
-            elif '8b' in l_name: num_params = 8_000_000_000
-            elif '70b' in l_name: num_params = 70_000_000_000
+            num_params = params_from_name(name)
         
         size_bytes = lm_model.get('size_bytes', 0)
         size_mb = size_bytes / (1024 * 1024) if size_bytes else 0.0
