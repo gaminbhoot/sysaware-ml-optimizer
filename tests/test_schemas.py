@@ -64,3 +64,36 @@ def test_baseline_request_validation():
     # Invalid - missing system_profile
     with pytest.raises(ValidationError):
         BaselineRequest(model_path="/path/to/model")
+
+
+@pytest.mark.parametrize("path, override", [
+    ("/api/telemetry/ingest", {"memory_mb": float("inf")}),
+    ("/api/telemetry/ingest", {"latency_range": [1.0, float("nan")]}),
+    ("/api/telemetry/ingest", {"hardware_profile": {"ram_gb": float("nan")}}),
+    ("/api/telemetry/heartbeat", {"hardware_profile": {"ram_gb": float("inf")}}),
+    ("/api/model/registry", {"reference_latency": 0}),
+    ("/api/model/registry", {"reference_latency": float("inf")}),
+])
+def test_unusable_numbers_are_rejected(path, override):
+    import json
+    from fastapi.testclient import TestClient
+    from sysaware.server import app
+
+    body = {
+        "machine_id": "node", "hardware_profile": {}, "goal": "latency", "latency_range": [1.0, 2.0], "memory_mb": 1.0,
+        "model_hash": "hash", "model_name": "name", "reference_latency": 1.0, "reference_memory_mb": 1.0,
+        **override,
+    }
+    client = TestClient(app)
+    response = client.post(path, content=json.dumps(body), headers={"Content-Type": "application/json"})
+    assert response.status_code == 422
+    assert client.get("/api/telemetry/history").status_code == 200
+    assert client.get("/api/fleet/active").status_code == 200
+
+
+@pytest.mark.parametrize("query", ["limit=-1", "limit=0", "limit=501", "offset=-1"])
+def test_history_page_is_bounded(query):
+    from fastapi.testclient import TestClient
+    from sysaware.server import app
+
+    assert TestClient(app).get(f"/api/telemetry/history?{query}").status_code == 422

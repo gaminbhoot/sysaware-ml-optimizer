@@ -1,7 +1,7 @@
 import time
 import secrets
-from typing import Literal
-from fastapi import APIRouter, HTTPException, Request
+from typing import Annotated, Literal
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from ..schemas import (
@@ -56,7 +56,7 @@ async def stream_telemetry():
     return StreamingResponse(broker.subscribe(), media_type="text/event-stream")
 
 @router.get("/telemetry/history")
-async def get_telemetry_history(limit: int = 50, offset: int = 0):
+async def get_telemetry_history(limit: Annotated[int, Query(ge=1, le=500)] = 50, offset: Annotated[int, Query(ge=0)] = 0):
     try:
         return await telemetry_svc.get_telemetry_history(limit, offset)
     except Exception as e:
