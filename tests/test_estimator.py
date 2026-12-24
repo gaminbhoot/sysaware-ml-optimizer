@@ -282,3 +282,10 @@ def test_estimator_dynamic_iterations(monkeypatch: pytest.MonkeyPatch) -> None:
     assert fast_model.calls > slow_model.calls
     assert result_fast["confidence"] in ["high", "medium"]
     assert result_slow["confidence"] in ["high", "medium"]
+
+
+def test_prediction_artifacts_load_from_any_directory(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("sklearn")
+    monkeypatch.chdir(tmp_path)
+    estimator._load_prediction_artifacts.cache_clear()
+    assert estimator.predict_inference_speed({}, {})["method"] == "randomforest-invram"

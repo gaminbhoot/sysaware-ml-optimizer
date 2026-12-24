@@ -3,11 +3,11 @@ from __future__ import annotations
 import statistics
 import time
 import tracemalloc
-import os
 import warnings
 from functools import lru_cache
 from typing import Any
 
+from sysaware.api.config import PROJECT_ROOT
 from .contracts import PerformanceEstimate
 from .logging_utils import get_logger
 from .benchmark import run_llm_benchmark
@@ -237,14 +237,15 @@ def _load_prediction_artifacts() -> tuple[Any, Any, Any, Any | None] | None:
 	except ImportError:
 		return None
 
+	data_dir = PROJECT_ROOT / "data"
 	try:
 		with warnings.catch_warnings():
 			warnings.simplefilter("ignore")
-			estimator_invram = joblib.load("data/estimator_invram.joblib")
-			estimator_metadata = joblib.load("data/estimator_metadata.joblib")
+			estimator_invram = joblib.load(data_dir / "estimator_invram.joblib")
+			estimator_metadata = joblib.load(data_dir / "estimator_metadata.joblib")
 			estimator_spill = None
-			if os.path.exists("data/estimator_ramspill.joblib"):
-				estimator_spill = joblib.load("data/estimator_ramspill.joblib")
+			if (data_dir / "estimator_ramspill.joblib").exists():
+				estimator_spill = joblib.load(data_dir / "estimator_ramspill.joblib")
 	except Exception:
 		return None
 
