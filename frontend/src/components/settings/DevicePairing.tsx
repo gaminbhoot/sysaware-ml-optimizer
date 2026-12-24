@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../lib/api';
 import type { Device } from '../../lib/api';
+import { SkeletonList } from '../ui/Skeleton';
 import { useNotification } from '../../context/NotificationContext';
 
 const BUTTON = 'px-4 py-2.5 rounded-xl text-sm bg-white/[0.05] border border-white/10 text-white hover:bg-white/10 focus:outline-none focus:ring-1 focus:ring-emerald/50';
@@ -9,13 +10,14 @@ const BUTTON = 'px-4 py-2.5 rounded-xl text-sm bg-white/[0.05] border border-whi
 export const DevicePairing = () => {
   const { addNotification } = useNotification();
   const [devices, setDevices] = useState<Device[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [code, setCode] = useState<{ url: string; expires_in: number } | null>(null);
 
   const showError = (error: unknown) => addNotification({
     type: 'error', message: error instanceof Error ? error.message : 'Could not reach the server.',
   });
 
-  useEffect(() => { void api.listDevices().then(setDevices, () => {}); }, []);
+  useEffect(() => { void api.listDevices().then(setDevices, () => {}).finally(() => setIsLoading(false)); }, []);
 
   // While the QR code is on screen, watch for the device that scans it.
   useEffect(() => {
@@ -58,6 +60,7 @@ export const DevicePairing = () => {
       ) : (
         <button className={BUTTON} onClick={() => void api.createDeviceCode().then(setCode, showError)}>Add a device</button>
       )}
+      {isLoading && <SkeletonList label="Loading connected devices" count={2} className="space-y-2" itemClassName="h-10" />}
       {devices.length > 0 && (
         <ul aria-label="Connected devices" className="divide-y divide-white/5">
           {devices.map(device => (
