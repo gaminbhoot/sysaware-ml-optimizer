@@ -1,5 +1,6 @@
 import time
 import json
+import secrets
 import collections
 import asyncio
 from fastapi import Request, HTTPException
@@ -117,8 +118,10 @@ ADMIN_ROUTES = [
     "/api/fleet/join/approve",
     "/api/fleet/join/reject",
     "/api/fleet/node",  # delete node
-    "/api/telemetry/blacklist"
 ]
+
+def _key_matches(provided: str | None, expected: str | None) -> bool:
+    return bool(provided and expected) and secrets.compare_digest(provided.encode(), expected.encode())
 
 async def security_middleware(request: Request, call_next):
     path = request.url.path
@@ -172,20 +175,16 @@ async def security_middleware(request: Request, call_next):
         is_loopback = sysaware_bind.strip().lower() in ["127.0.0.1", "localhost", "::1"]
         is_dev = getattr(config, "IS_DEV", True)
         disable_auth = getattr(config, "SYSAWARE_DISABLE_AUTH", False)
-        dev_no_auth = disable_auth or (is_dev and is_loopback)
+        # A rebound DNS name reaches loopback too, so the request must also be addressed to it.
+        is_local_host = request.url.hostname in {"127.0.0.1", "localhost", "::1"}
+        dev_no_auth = disable_auth or (is_dev and is_loopback and is_local_host)
 
         if not is_authenticated and not dev_no_auth:
             sysaware_api_key = getattr(config, "SYSAWARE_API_KEY", None)
             sysaware_admin_key = getattr(config, "SYSAWARE_ADMIN_KEY", None)
             if sysaware_api_key:
-                is_valid = False
-                if provided_key:
-                    if provided_key == sysaware_api_key:
-                        is_valid = True
-                    elif sysaware_admin_key and provided_key == sysaware_admin_key:
-                        is_valid = True
-
-                if not is_valid:
+                is_admin = _key_matches(provided_key, sysaware_admin_key)
+                if not is_admin and not _key_matches(provided_key, sysaware_api_key):
                     return JSONResponse(
                         status_code=401,
                         content={"detail": "Unauthorized: Invalid or missing API key."}
@@ -196,7 +195,7 @@ async def security_middleware(request: Request, call_next):
                     path == "/api/telemetry/history" and request.method == "DELETE"
                 )
                 if is_admin_route:
-                    if not provided_key or not sysaware_admin_key or provided_key != sysaware_admin_key:
+                    if not is_admin:
                         return JSONResponse(
                             status_code=403,
                             content={"detail": "Forbidden: Admin privileges required."}

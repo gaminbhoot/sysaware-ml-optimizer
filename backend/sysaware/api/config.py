@@ -113,7 +113,7 @@ if CORS_ORIGINS == ["*"]:
 # Allowed Proxy Hosts
 allowed_proxies_env = os.getenv("SYSAWARE_ALLOWED_PROXIES")
 if allowed_proxies_env:
-    ALLOWED_PROXIES = [h.strip() for h in allowed_proxies_env.split(",") if h.strip()]
+    ALLOWED_PROXIES = [h.strip().lower() for h in allowed_proxies_env.split(",") if h.strip()]
 else:
     ALLOWED_PROXIES = ["127.0.0.1", "localhost"]
 
