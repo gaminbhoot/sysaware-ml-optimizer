@@ -35,6 +35,12 @@ function readGpu(): string | null {
   return renderer ? gpuName(String(renderer)) : null;
 }
 
+/** Chromium rounds memory, and never reports more than 8 GB on Android or 32 GB elsewhere. */
+export function memoryLabel({ device, memoryGb }: Pick<DeviceScan, 'device' | 'memoryGb'>): string | null {
+  if (!memoryGb) return null;
+  return memoryGb >= (device === 'Android' ? 8 : 32) ? `${memoryGb} GB or more` : `About ${memoryGb} GB`;
+}
+
 /** Reads what this browser shares. Nothing is sent to the server. */
 export function scanDevice(): DeviceScan {
   const ratio = window.devicePixelRatio || 1;
