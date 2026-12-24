@@ -18,6 +18,7 @@ interface ConversationSidebarProps {
   renameChat: (id: string, title: string) => void;
   deleteChat: (id: string, e: React.MouseEvent) => void;
   clearAllConversations?: () => void;
+  onClose: () => void;
 }
 
 export const ConversationSidebar = ({
@@ -33,6 +34,7 @@ export const ConversationSidebar = ({
   renameChat,
   deleteChat,
   clearAllConversations,
+  onClose,
 }: ConversationSidebarProps) => {
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   return (
@@ -47,6 +49,7 @@ export const ConversationSidebar = ({
         >
           <div className="p-5 border-b border-white/10 flex items-center justify-between">
             <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Conversations</span>
+            <div className="flex items-center gap-2">
             <button
               onClick={startNewChat}
               className="p-1.5 hover:bg-white/5 rounded-lg border border-white/10 text-white/40 hover:text-white transition-colors"
@@ -54,6 +57,10 @@ export const ConversationSidebar = ({
             >
               <Plus size={14} />
             </button>
+            <button onClick={onClose} aria-label="Close conversations" className="lg:hidden p-1.5 rounded-lg border border-white/10 text-white/60 hover:text-white">
+              <X size={14} />
+            </button>
+            </div>
           </div>
           
           <div className="flex-1 overflow-y-auto p-4 space-y-2 scrollbar-hide">
@@ -115,7 +122,7 @@ export const ConversationSidebar = ({
                       </button>
                     </div>
                   ) : (
-                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+                    <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 flex items-center gap-1 transition-opacity">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
